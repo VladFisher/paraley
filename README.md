@@ -70,10 +70,11 @@ dotnet test tests/Parley.Tests
 | 5 | Мастер первого запуска, Velopack, подпись, проверка на Windows 10 22H2 | 1,5 недели |
 | 6 | «Мой голос» (ZipVoice) — после выпуска | 1–2 недели |
 
-## Первая сборка на Windows
+## Сборка на Windows
 
-Каркас написан на Mac и ещё ни разу не собирался: на Mac нет .NET SDK, а `Parley.App` (WinUI 3) собирается только на Windows. На первой сборке проверить:
+Visual Studio не нужна: хватает .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`). Инструменты PRI берутся из NuGet (`EnableMsixTooling`). Проверено на Windows 11 сборки 26300 с SDK 10.0.404: сборка без ошибок и предупреждений, 10 тестов проходят.
 
-- версии пакетов в `Directory.Packages.props` — поднять до актуальных;
-- `GeneratedIconSource` в `TrayIcon.cs` (свойства `Text`, `Foreground`, `Background`) — сверить с версией H.NotifyIcon;
-- сборку с явной платформой: `dotnet build src/Parley.App -p:Platform=x64`.
+```powershell
+dotnet build src/Parley.App -p:Platform=x64
+src\Parley.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\Parley.exe
+```
