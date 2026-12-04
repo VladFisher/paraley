@@ -44,6 +44,12 @@
         <ItemsRepeater.ItemTemplate>
           <DataTemplate x:DataType="local:SubtitleLine">
             <StackPanel Spacing="1">
+              <TextBlock Text="{x:Bind LabelText, Mode=OneWay}" Visibility="{x:Bind LabelVisibility, Mode=OneWay}"
+                         Foreground="{x:Bind LabelBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,4,0,0"
+                         Tapped="{x:Bind OnLabelTapped}" ToolTipService.ToolTip="Щёлкните, чтобы дать имя" />
+              <TextBox x:Name="NameEditor" x:Load="{x:Bind IsEditing, Mode=OneWay}" Width="200" HorizontalAlignment="Left" FontSize="12"
+                       Margin="0,2,0,2" Loaded="{x:Bind OnEditorLoaded}" KeyDown="{x:Bind OnEditorKeyDown}"
+                       LostFocus="{x:Bind OnEditorLostFocus}" />
               <TextBlock Text="{x:Bind MainText, Mode=OneWay}" Opacity="{x:Bind MainOpacity, Mode=OneWay}"
                          FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
               <TextBlock Text="{x:Bind SubText, Mode=OneWay}" Visibility="{x:Bind SubVisibility, Mode=OneWay}"

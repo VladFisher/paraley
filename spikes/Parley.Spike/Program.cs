@@ -18,6 +18,7 @@ return args.FirstOrDefault() switch
     "hook" => Hook(double.Parse(args[1])),
     "selftest" => await SelfExclusion(args[1]),
     "cabletest" => await CableTest(args[1], args[2]),
+    "embed" => Embed(args[1], args.Skip(2).ToArray()),
     _ => Usage(),
 };
 
@@ -232,6 +233,32 @@ static async Task<int> CableTest(string wav, string output)
     capture.StopRecording();
     await Task.Delay(200);
     Console.WriteLine($"Пик в CABLE Output: {peak:F3}; звук появился через {(heard < 0 ? double.NaN : heard - playStarted):F0} мс после Play()");
+    return 0;
+}
+
+// Попарные косинусные расстояния голосовых отпечатков фраз.
+static int Embed(string model, string[] wavs)
+{
+    using var extractor = new SpeakerEmbeddingExtractor(new SpeakerEmbeddingExtractorConfig { Model = model, NumThreads = 1, Provider = "cpu" });
+    var embeddings = wavs.Select(w =>
+    {
+        using var stream = extractor.CreateStream();
+        stream.AcceptWaveform(16000, ReadMono16k(w));
+        stream.InputFinished();
+        return extractor.Compute(stream);
+    }).ToArray();
+    Console.WriteLine($"{Path.GetFileName(model)}, dim {extractor.Dim}");
+    Console.WriteLine("      " + string.Join(" ", wavs.Select(w => Path.GetFileNameWithoutExtension(w).PadLeft(5))));
+    for (var i = 0; i < wavs.Length; i++)
+    {
+        var row = Enumerable.Range(0, wavs.Length).Select(j =>
+        {
+            double dot = 0, na = 0, nb = 0;
+            for (var k = 0; k < embeddings[i].Length; k++) { dot += embeddings[i][k] * embeddings[j][k]; na += embeddings[i][k] * embeddings[i][k]; nb += embeddings[j][k] * embeddings[j][k]; }
+            return (1 - dot / Math.Sqrt(na * nb)).ToString("F2").PadLeft(5);
+        });
+        Console.WriteLine(Path.GetFileNameWithoutExtension(wavs[i]).PadRight(6) + string.Join(" ", row));
+    }
     return 0;
 }
 

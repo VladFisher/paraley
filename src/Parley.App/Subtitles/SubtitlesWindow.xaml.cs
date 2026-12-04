@@ -65,6 +65,8 @@ public sealed partial class SubtitlesWindow : Window
         {
             if (_pinned) DispatcherQueue.TryEnqueue(ScrollToEnd);
         });
+        // Переименование собеседника: полю ввода нужен фокус клавиатуры, а окно показано без активации.
+        Model.EditingRequested += () => Activate();
         Model.Lines.CollectionChanged += (_, _) =>
         {
             if (Model.Lines.Count == 0) { _pinned = true; ToLatest.Visibility = Visibility.Collapsed; }

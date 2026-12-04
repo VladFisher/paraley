@@ -12,12 +12,14 @@ public static class ModelStore
 
     public static string ParakeetDir(string root) => Path.Combine(root, ParakeetName);
     public static string VadPath(string root) => Path.Combine(root, "silero_vad.onnx");
+    public static string SpeakerPath(string root) => Path.Combine(root, "nemo_en_titanet_small.onnx");
+    private const string SpeakerReleases = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/";
 
     public static bool HasParakeet(string root) =>
         new[] { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" }
             .All(f => File.Exists(Path.Combine(ParakeetDir(root), f)));
 
-    public static bool IsReady(string root) => HasParakeet(root) && File.Exists(VadPath(root));
+    public static bool IsReady(string root) => HasParakeet(root) && File.Exists(VadPath(root)) && File.Exists(SpeakerPath(root));
 
     /// progress получает строку для окна субтитров: «Скачиваю модель распознавания… 42%».
     public static async Task EnsureAsync(string root, HttpClient http, Action<string> progress, CancellationToken cancel)
@@ -27,6 +29,11 @@ public static class ModelStore
         {
             progress("Скачиваю детектор речи…");
             await DownloadAsync(http, Releases + "silero_vad.onnx", VadPath(root), _ => { }, cancel);
+        }
+        if (!File.Exists(SpeakerPath(root)))
+        {
+            await DownloadAsync(http, SpeakerReleases + Path.GetFileName(SpeakerPath(root)), SpeakerPath(root),
+                percent => progress($"Скачиваю модель голосов… {percent}%"), cancel);
         }
         if (HasParakeet(root)) return;
 

@@ -9,8 +9,9 @@ using Parley.Translate;
 
 namespace Parley.App;
 
-/// Синхронный перевод: звук системы → фразы по паузам → Parakeet → перевод → окно субтитров.
+/// Синхронный перевод: звук системы → фразы по паузам → Parakeet + отпечаток голоса → перевод → окно субтитров.
 /// Фразы распознаются по очереди (порядок строк сохраняется), переводы идут параллельно и дописываются в свою строку.
+/// Голос узнаётся, пока Parakeet распознаёт речь.
 public sealed class CallSession
 {
     private readonly DispatcherQueue _ui;
@@ -18,11 +19,17 @@ public sealed class CallSession
     private readonly Prompts _prompts;
     private CallTranslator? _translator;
     private ParakeetRecognizer? _recognizer;
+    private SpeakerEmbedder? _embedder;
+    private readonly SpeakerTracker _speakers = new();
+    private readonly Lock _speakersGate = new();
+    /// Какой запомненный голос — какой собеседник этого звонка (только поток интерфейса).
+    private readonly Dictionary<int, Guid> _bookIds = [];
     private SubtitlesWindow? _window;
     private CancellationTokenSource? _run;
     private int _nextLine;
 
     public SubtitlesModel Model { get; } = new();
+    public VoiceBook Voices { get; } = new(AppPaths.Voices);
     public bool IsRunning { get; private set; }
     public event Action<bool>? StateChanged;
 
@@ -31,6 +38,7 @@ public sealed class CallSession
         _ui = ui;
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Parley/0.1");
         _prompts = Prompts.LoadDefault();
+        Model.Renamed += OnRenamed;
     }
 
     public void Toggle()
@@ -44,6 +52,9 @@ public sealed class CallSession
         IsRunning = true;
         Log.Write("call: start");
         Model.Clear();
+        _bookIds.Clear();
+        var dim = _embedder?.Dim ?? 0;
+        lock (_speakersGate) _speakers.Reset(App.Settings.RememberVoices ? Voices.Voices.Where(v => v.Embedding.Length == dim) : []);
         Model.Status = "Включаю…";
         _window ??= new SubtitlesWindow(Model, Stop);
         _window.ShowQuietly();
@@ -61,6 +72,7 @@ public sealed class CallSession
         Log.Write("call: stop");
         _run?.Cancel();
         _run = null;
+        RefreshRememberedVoices();
         _window?.Hide();
         StateChanged?.Invoke(false);
     }
@@ -70,6 +82,30 @@ public sealed class CallSession
         Stop();
         _window?.CloseForExit();
         _recognizer?.Dispose();
+        _embedder?.Dispose();
+    }
+
+    /// Вы назвали собеседника — запоминаем его голос (если это разрешено в настройках).
+    private void OnRenamed(int speaker, string name)
+    {
+        if (!App.Settings.RememberVoices || name.Length == 0) return;
+        float[]? embedding;
+        lock (_speakersGate) embedding = _speakers.EmbeddingOf(speaker);
+        if (embedding is null) return;
+        _bookIds[speaker] = Voices.Upsert(_bookIds.TryGetValue(speaker, out var id) ? id : null, name, embedding);
+    }
+
+    /// Конец звонка: отпечатки названных собеседников уточнены фразами звонка — сохраняем свежие.
+    private void RefreshRememberedVoices()
+    {
+        if (!App.Settings.RememberVoices) return;
+        foreach (var (speaker, id) in _bookIds)
+        {
+            if (Model.CustomName(speaker) is not { } name) continue;
+            float[]? embedding;
+            lock (_speakersGate) embedding = _speakers.EmbeddingOf(speaker);
+            if (embedding is not null) Voices.Upsert(id, name, embedding);
+        }
     }
 
     public void ApplyCaptureExclusion() => _window?.ApplyCaptureExclusion(App.Settings.HideFromScreenCapture);
@@ -87,6 +123,14 @@ public sealed class CallSession
             {
                 Ui(() => Model.Status = "Загружаю модель распознавания…");
                 _recognizer = await Task.Run(() => new ParakeetRecognizer(ModelStore.ParakeetDir(AppPaths.Models)), cancel);
+            }
+            if (_embedder is null)
+            {
+                _embedder = await Task.Run(() => new SpeakerEmbedder(ModelStore.SpeakerPath(AppPaths.Models)), cancel);
+                // Голоса, запомненные моделью другого размера, сравнивать нельзя.
+                var dim = _embedder.Dim;
+                lock (_speakersGate)
+                    _speakers.Reset(App.Settings.RememberVoices ? Voices.Voices.Where(v => v.Embedding.Length == dim) : []);
             }
             // Прокси и адрес API берутся на момент включения: поменяли в настройках — перевключите перевод.
             var translationHttp = TranslationHttp.Create(App.Settings.TranslationProxy);
@@ -130,20 +174,30 @@ public sealed class CallSession
     private async Task HandlePhraseAsync(float[] phrase, CancellationToken cancel)
     {
         var started = DateTime.Now;
+        var seconds = phrase.Length / 16000.0;
+        var voice = Task.Run(() => Identify(phrase, seconds), cancel);
         var text = await _recognizer!.RecognizeAsync(phrase, cancel);
-        Log.Write($"call: phrase {phrase.Length / 16000.0:F1} s recognized in {(DateTime.Now - started).TotalMilliseconds:F0} ms, {text.Length} chars");
+        Log.Write($"call: phrase {seconds:F1} s recognized in {(DateTime.Now - started).TotalMilliseconds:F0} ms, {text.Length} chars");
+        var who = await voice;
         if (text.Length == 0) return;
         var language = App.Settings.SubtitleLanguage;
-        var line = new SubtitleLine(_nextLine++, text, DateTime.Now);
-        var added = new TaskCompletionSource<IReadOnlyList<string>>();
+        var id = _nextLine++;
+        var added = new TaskCompletionSource<(SubtitleLine, IReadOnlyList<string>)>();
         Ui(() =>
         {
+            // Запомненный голос — сразу с именем.
+            if (who is { Known: { } known, Name: { } name })
+            {
+                Model.SetKnownName(who.Number, name);
+                _bookIds.TryAdd(who.Number, known);
+            }
             var context = Model.RecentOriginals();
+            var line = Model.CreateLine(id, text, who?.Number);
             Model.Add(line);
             if (Model.Status.StartsWith("Не вышло", StringComparison.Ordinal)) Model.Status = ListeningStatus();
-            added.SetResult(context);
+            added.SetResult((line, context));
         });
-        var context = await added.Task;
+        var (line, context) = await added.Task;
 
         if (LanguageGuess.IsIn(language, text))
         {
@@ -152,6 +206,20 @@ public sealed class CallSession
         }
         if (ListeningStatus() != "Слушаю звонок…") return;
         _ = TranslateAsync(line, language, context, cancel);
+    }
+
+    private SpeakerTracker.Identity? Identify(float[] phrase, double seconds)
+    {
+        try
+        {
+            var embedding = _embedder!.Embed(phrase);
+            lock (_speakersGate) return _speakers.Identify(embedding, seconds, Log.Write);
+        }
+        catch (Exception error)
+        {
+            Log.Write($"speakers: embedding failed {error.GetType().Name}: {error.Message}");
+            return null;
+        }
     }
 
     private async Task TranslateAsync(SubtitleLine line, TranslationLanguage language, IReadOnlyList<string> context, CancellationToken cancel)
