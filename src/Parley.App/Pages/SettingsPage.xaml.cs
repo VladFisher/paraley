@@ -23,7 +23,7 @@ public sealed partial class SettingsPage : Page
         ShortcutButton.Content = s.ToggleShortcut?.Display ?? "Не задано";
 
         Fill(TalkKeyBox, s.TalkKey,
-            (TalkKey.RightCtrl, "Правый Ctrl"), (TalkKey.RightAlt, "Правый Alt"), (TalkKey.CopilotKey, "Клавиша Copilot"));
+            (TalkKey.RightAlt, "Правый Alt"), (TalkKey.RightCtrl, "Правый Ctrl"), (TalkKey.CopilotKey, "Клавиша Copilot"));
         Fill(ProviderBox, s.Translation,
             (TranslationProvider.OpenRouter, "OpenRouter"), (TranslationProvider.Ollama, "Ollama (локально)"));
         var languages = Enum.GetValues<TranslationLanguage>().Select(l => (l, l.Title())).ToArray();

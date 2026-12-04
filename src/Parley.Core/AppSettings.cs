@@ -9,7 +9,7 @@ public enum TranslationProvider { OpenRouter, Ollama }
 public enum MicPassthrough { Off, DuringTranslation, Always }
 
 /// Клавиша «говорю собеседнику»: удерживается, пока вы говорите.
-public enum TalkKey { RightCtrl, RightAlt, CopilotKey }
+public enum TalkKey { RightAlt, RightCtrl, CopilotKey }
 
 /// Сочетание вкл/выкл синхронного перевода. Key — виртуальный код клавиши Windows (VK_*).
 public sealed record Shortcut(bool Ctrl, bool Alt, bool Shift, bool Win, int Key)
@@ -38,7 +38,7 @@ public sealed class AppSettings
 
     /// null — сочетание снято.
     public Shortcut? ToggleShortcut { get; set; } = Shortcut.Default;
-    public TalkKey TalkKey { get; set; } = TalkKey.RightCtrl;
+    public TalkKey TalkKey { get; set; } = TalkKey.RightAlt;
 
     public TranslationProvider Translation { get; set; } = TranslationProvider.OpenRouter;
     public string OpenRouterModel { get; set; } = DefaultOpenRouterModel;

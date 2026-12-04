@@ -20,7 +20,7 @@ public sealed class SettingsTests : IDisposable
     {
         var s = AppSettings.Load(SettingsPath);
         Assert.Equal(TranslationProvider.OpenRouter, s.Translation);
-        Assert.Equal(TalkKey.RightCtrl, s.TalkKey);
+        Assert.Equal(TalkKey.RightAlt, s.TalkKey);
         Assert.Equal("Ctrl+Alt+T", s.ToggleShortcut?.Display);
         Assert.Equal(TranslationLanguage.Russian, s.SubtitleLanguage);
         Assert.Equal(TranslationLanguage.English, s.VoiceLanguage);

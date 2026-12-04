@@ -17,6 +17,7 @@ return args.FirstOrDefault() switch
     "tone" => Tone(Option("--device") ?? "CABLE Input", double.Parse(Option("--seconds") ?? "2")),
     "hook" => Hook(double.Parse(args[1])),
     "selftest" => await SelfExclusion(args[1]),
+    "cabletest" => await CableTest(args[1], args[2]),
     _ => Usage(),
 };
 
@@ -196,6 +197,44 @@ static async Task<int> SelfExclusion(string wav)
     return 0;
 }
 
+// Играем файл в «CABLE Input» и пишем «CABLE Output» — то, что услышит звонок. Задержка — по первому звуку.
+static async Task<int> CableTest(string wav, string output)
+{
+    using var e = new MMDeviceEnumerator();
+    var input = e.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active)
+        .FirstOrDefault(d => d.FriendlyName.Contains("CABLE Output", StringComparison.OrdinalIgnoreCase));
+    var render = FindRender("CABLE Input");
+    if (input is null || render is null) { Console.WriteLine("VB-CABLE не найден"); return 1; }
+    Console.WriteLine($"Вывод: {render.FriendlyName}\nЗапись: {input.FriendlyName} [{input.AudioClient.MixFormat}]");
+
+    using var capture = new WasapiCapture(input, true, 20);
+    using var writer = new WaveFileWriter(output, capture.WaveFormat);
+    var sw = Stopwatch.StartNew();
+    double playStarted = -1, heard = -1, peak = 0;
+    capture.DataAvailable += (_, a) =>
+    {
+        writer.Write(a.Buffer, 0, a.BytesRecorded);
+        double p = 0, s = 0; long n = 0;
+        Measure(capture.WaveFormat, a.Buffer, a.BytesRecorded, ref p, ref s, ref n);
+        peak = Math.Max(peak, p);
+        if (heard < 0 && playStarted >= 0 && p > 0.01) heard = sw.Elapsed.TotalMilliseconds;
+    };
+    capture.StartRecording();
+    await Task.Delay(500);
+
+    using var reader = new WaveFileReader(wav);
+    using var player = new WasapiOut(render, AudioClientShareMode.Shared, true, 30);
+    player.Init(reader);
+    playStarted = sw.Elapsed.TotalMilliseconds;
+    player.Play();
+    while (player.PlaybackState == PlaybackState.Playing) await Task.Delay(20);
+    await Task.Delay(500);
+    capture.StopRecording();
+    await Task.Delay(200);
+    Console.WriteLine($"Пик в CABLE Output: {peak:F3}; звук появился через {(heard < 0 ? double.NaN : heard - playStarted):F0} мс после Play()");
+    return 0;
+}
+
 static void Measure(WaveFormat format, byte[] buffer, int bytes, ref double peak, ref double sumSquares, ref long count)
 {
     if (format.Encoding == WaveFormatEncoding.IeeeFloat || (format.Encoding == WaveFormatEncoding.Extensible && format.BitsPerSample == 32))
@@ -252,20 +291,32 @@ static int Hook(double seconds) => KeyboardSpike.Run(seconds);
 
 static class KeyboardSpike
 {
+    // «Говорю» = правый Alt, удержанный в одиночку. Нажатие придерживаем; если пока он нажат пришла другая клавиша —
+    // это сочетание (Alt+Tab, AltGr+буква): отдаём системе Alt и клавишу. Если Alt отпущен один — это была реплика,
+    // в систему ничего не уходит, меню окна не открывается.
     private const int WH_KEYBOARD_LL = 13;
     private const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
-    private const int VK_RCONTROL = 0xA3, VK_LCONTROL = 0xA2, VK_RMENU = 0xA5;
-    private const uint LLKHF_INJECTED = 0x10;
+    private const int VK_RMENU = 0xA5, VK_LCONTROL = 0xA2;
+    private const uint LLKHF_EXTENDED = 0x01, LLKHF_INJECTED = 0x10;
+    private const uint KEYEVENTF_EXTENDEDKEY = 0x1, KEYEVENTF_KEYUP = 0x2;
+    private static readonly IntPtr Marker = new(0x50524C59); // "PRLY" — наши программные нажатия
+
+    private enum State { Idle, Pending, Talking, Combo }
+    private static State _state;
+    private static DateTime _down;
+    private static uint _altGrCtrlTime;
+    private static HookProc? _proc;
 
     private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
-    private static HookProc? _proc;
-    private static DateTime _down;
-    private static bool _held;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public IntPtr extra; }
     [StructLayout(LayoutKind.Sequential)]
     private struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT { public uint type; public KEYBDINPUT ki; public long pad; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
 
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint thread);
     [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
@@ -273,6 +324,11 @@ static class KeyboardSpike
     [DllImport("user32.dll")] private static extern bool PeekMessage(out MSG msg, IntPtr hwnd, uint min, uint max, uint remove);
     [DllImport("user32.dll")] private static extern bool TranslateMessage(ref MSG msg);
     [DllImport("user32.dll")] private static extern IntPtr DispatchMessage(ref MSG msg);
+    [DllImport("user32.dll")] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+    [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("kernel32.dll")] private static extern IntPtr GetModuleHandle(string? name);
 
     public static int Run(double seconds)
@@ -280,7 +336,8 @@ static class KeyboardSpike
         _proc = Callback;
         var hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
         if (hook == IntPtr.Zero) { Console.WriteLine($"Хук не поставлен, ошибка {Marshal.GetLastWin32Error()}"); return 1; }
-        Console.WriteLine($"Слушаю клавиатуру {seconds} с. Удерживайте правый Ctrl, пробуйте AltGr, Ctrl+C в разных окнах.");
+        Console.WriteLine($"Слушаю {seconds} с. Удерживайте правый Alt (это «говорю»), пробуйте Alt+Tab, AltGr+буква,");
+        Console.WriteLine("короткое нажатие правого Alt в Проводнике или Блокноте (меню не должно открываться), окно от администратора.");
         var until = DateTime.Now.AddSeconds(seconds);
         while (DateTime.Now < until)
         {
@@ -291,29 +348,62 @@ static class KeyboardSpike
         return 0;
     }
 
+    private static string Where()
+    {
+        var hwnd = GetForegroundWindow();
+        var title = new System.Text.StringBuilder(120);
+        GetWindowText(hwnd, title, title.Capacity);
+        var layout = (long)GetKeyboardLayout(GetWindowThreadProcessId(hwnd, out _)) & 0xFFFF;
+        return $"«{title}», раскладка 0x{layout:X4}";
+    }
+
+    private static void Log(string text) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {text}");
+
+    private static void SendAlt(bool up)
+    {
+        var input = new INPUT { type = 1, ki = new KEYBDINPUT { wVk = VK_RMENU, wScan = 0x38, dwFlags = KEYEVENTF_EXTENDEDKEY | (up ? KEYEVENTF_KEYUP : 0), dwExtraInfo = Marker } };
+        SendInput(1, [input], Marshal.SizeOf<INPUT>());
+    }
+
     private static IntPtr Callback(int code, IntPtr wParam, IntPtr lParam)
     {
-        if (code >= 0)
+        if (code < 0) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+        var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+        if (k.extra == Marker) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+        var msg = (int)wParam;
+        var down = msg is WM_KEYDOWN or WM_SYSKEYDOWN;
+        var injected = (k.flags & LLKHF_INJECTED) != 0;
+
+        // AltGr: система шлёт фальшивый левый Ctrl (scan 0x21D → 0x1D без EXTENDED) с тем же временем, что и правый Alt.
+        if (k.vkCode == VK_LCONTROL && k.scanCode == 0x21D) { _altGrCtrlTime = k.time; }
+
+        if (k.vkCode == VK_RMENU && !injected)
         {
-            var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-            var msg = (int)wParam;
-            var down = msg is WM_KEYDOWN or WM_SYSKEYDOWN;
-            var up = msg is WM_KEYUP or WM_SYSKEYUP;
-            var injected = (k.flags & LLKHF_INJECTED) != 0;
-            var name = k.vkCode switch { VK_RCONTROL => "правый Ctrl", VK_LCONTROL => "левый Ctrl", VK_RMENU => "правый Alt", _ => null };
-            if (k.vkCode == VK_RCONTROL)
+            if (down)
             {
-                if (down && !_held) { _held = true; _down = DateTime.Now; Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} правый Ctrl нажат{(injected ? " (программно)" : "")}"); }
-                if (up && _held) { _held = false; Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} правый Ctrl отпущен через {(DateTime.Now - _down).TotalMilliseconds:F0} мс"); }
+                if (_state == State.Idle)
+                {
+                    _state = State.Pending;
+                    _down = DateTime.Now;
+                    var altGr = k.time == _altGrCtrlTime;
+                    Log($"правый Alt нажат{(altGr ? " (раскладка с AltGr)" : "")} — {Where()}");
+                }
+                return _state is State.Pending or State.Talking ? 1 : CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
             }
-            else if (name is not null && (down || up))
-            {
-                Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {name} {(down ? "нажат" : "отпущен")} scan={k.scanCode}{(injected ? " (программно)" : "")}");
-            }
-            else if (down && _held)
-            {
-                Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} вместе с правым Ctrl: vk=0x{k.vkCode:X2} — это сочетание, не «говорю»");
-            }
+            var held = (DateTime.Now - _down).TotalMilliseconds;
+            var was = _state;
+            _state = State.Idle;
+            if (was == State.Combo) { Log($"правый Alt отпущен после сочетания"); return CallNextHookEx(IntPtr.Zero, code, wParam, lParam); }
+            Log(held < 250 ? $"правый Alt: короткое нажатие {held:F0} мс — «стоп озвучки», в систему не ушло"
+                           : $"правый Alt отпущен через {held:F0} мс — реплика «говорю», в систему не ушло");
+            return 1;
+        }
+
+        if (down && _state is State.Pending or State.Talking && k.vkCode != VK_LCONTROL)
+        {
+            _state = State.Combo;
+            SendAlt(up: false);
+            Log($"сочетание: правый Alt + vk=0x{k.vkCode:X2} — отдаю системе");
         }
         return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
     }
