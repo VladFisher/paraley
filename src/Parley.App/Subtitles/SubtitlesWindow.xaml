@@ -18,9 +18,7 @@
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <Border x:Name="DragArea" Background="Transparent" CornerRadius="4" Padding="6,4"
-              ToolTipService.ToolTip="Перетащите, чтобы передвинуть окно"
-              PointerEntered="OnDragEnter" PointerExited="OnDragExit" PointerPressed="OnDragPressed">
+      <Border x:Name="DragArea" Background="Transparent" CornerRadius="4" Padding="6,4">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE76F;" FontSize="14" Opacity="0.55" VerticalAlignment="Center" />
           <Ellipse Width="7" Height="7" Fill="#6CCB5F" VerticalAlignment="Center" />

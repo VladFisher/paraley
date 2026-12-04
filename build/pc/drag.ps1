@@ -8,13 +8,14 @@ public class M {
 }
 "@
 [M]::SetProcessDPIAware() | Out-Null
-[M]::SetCursorPos(1100, 1098); Start-Sleep -Milliseconds 300
+[M]::SetCursorPos(1100, 700); Start-Sleep -Milliseconds 300
 [M]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 150
-for ($y = 1098; $y -ge 698; $y -= 20) { [M]::SetCursorPos(1100, $y); Start-Sleep -Milliseconds 15 }
+for ($y = 700; $y -le 1000; $y += 20) { [M]::SetCursorPos(1100, $y); Start-Sleep -Milliseconds 15 }
 Start-Sleep -Milliseconds 150
 [M]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
 Start-Sleep -Milliseconds 1200
 & C:\Users\vladi\Work\shot-inner.ps1
 '@
 & C:\Users\vladi\insession.ps1 -Name drag -Command $cmd
-(Get-Content "$env:LOCALAPPDATA\Parley\settings.json" -Raw) -split "`n" | Select-String -Pattern "\"(X|Y|Width|Height)\"" | % { $_.Line.Trim() }
+
+cmd /c type %LOCALAPPDATA%\Parley\settings.json | findstr /C:"\"X\"" /C:"\"Y\""

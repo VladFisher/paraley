@@ -36,6 +36,8 @@ public sealed partial class SubtitlesWindow : Window
             presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
         }
         AppWindow.IsShownInSwitchers = false;
+        DragArea.SizeChanged += (_, _) => UpdateDragRegion();
+        DragArea.Loaded += (_, _) => UpdateDragRegion();
         if (!RestoreBounds()) PlaceAtBottom();
         AppWindow.Changed += (_, change) =>
         {
@@ -137,20 +139,19 @@ public sealed partial class SubtitlesWindow : Window
         return true;
     }
 
-    // Перетаскивание вручную: Windows двигает окно так же, как за обычный заголовок.
-    private void OnDragPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    /// Полоса с ручкой — область заголовка для Windows: перетаскивает сама система, плавно и без захвата курсора.
+    /// Прямоугольник — в физических пикселях клиентской области; пересчитывается при изменении размеров.
+    private void UpdateDragRegion()
     {
-        if (!e.GetCurrentPoint(DragArea).Properties.IsLeftButtonPressed) return;
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        ReleaseCapture();
-        SendMessage(hwnd, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        if (DragArea.XamlRoot is null || DragArea.ActualWidth <= 0) return;
+        var scale = DragArea.XamlRoot.RasterizationScale;
+        var bounds = DragArea.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, DragArea.ActualWidth, DragArea.ActualHeight));
+        var rect = new Windows.Graphics.RectInt32(
+            (int)Math.Round(bounds.X * scale), (int)Math.Round(bounds.Y * scale),
+            (int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale));
+        Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption, [rect]);
     }
-
-    private void OnDragEnter(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
-        DragArea.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
-
-    private void OnDragExit(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
-        DragArea.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
     private void SelectLanguage(TranslationLanguage language) =>
         LanguageBox.SelectedItem = LanguageBox.Items.OfType<ComboBoxItem>().First(i => (TranslationLanguage)i.Tag == language);
@@ -175,14 +176,7 @@ public sealed partial class SubtitlesWindow : Window
     }
 
     private const uint WDA_NONE = 0, WDA_EXCLUDEFROMCAPTURE = 0x11;
-    private const uint WM_NCLBUTTONDOWN = 0xA1;
-    private const int HTCAPTION = 2;
 
-    [DllImport("user32.dll")]
-    private static extern bool ReleaseCapture();
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
