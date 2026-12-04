@@ -76,5 +76,5 @@ Visual Studio не нужна: хватает .NET 10 SDK (`winget install Micro
 
 ```powershell
 dotnet build src/Parley.App -p:Platform=x64
-src\Parley.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\Parley.exe
+src\Parley.App\bin\x64\Debug\net10.0-windows10.0.19041.0\Parley.exe
 ```
