@@ -13,6 +13,8 @@
     <!-- Без MSIX: обычный exe, установщик и обновления — Velopack (этап 5). -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- Свой Main (Program.cs): одна копия приложения. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <!-- Инструменты PRI/MSIX из NuGet, а не из Visual Studio: сборка через dotnet build без VS. -->
     <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>

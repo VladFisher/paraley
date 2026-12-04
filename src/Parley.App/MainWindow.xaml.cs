@@ -20,7 +20,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBar);
         // Windows 11 — Mica; Windows 10 — Acrylic.
         SystemBackdrop = MicaController.IsSupported() ? new MicaBackdrop() : new DesktopAcrylicBackdrop();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(960, 680));
+        Platform.WindowSizing.ResizeLogical(this, 980, 700);
         AppWindow.Closing += (_, args) =>
         {
             if (_allowClose) return;

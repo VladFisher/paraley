@@ -31,6 +31,8 @@ public sealed class CallSession
     public SubtitlesModel Model { get; } = new();
     public VoiceBook Voices { get; } = new(AppPaths.Voices);
     public VoiceOut Voice { get; }
+    public CallStore Calls { get; } = new(AppPaths.Calls);
+    private DateTimeOffset _started;
     public bool IsRunning { get; private set; }
     public event Action<bool>? StateChanged;
 
@@ -71,6 +73,7 @@ public sealed class CallSession
         IsRunning = true;
         Log.Write("call: start");
         Model.Clear();
+        _started = DateTimeOffset.Now;
         _bookIds.Clear();
         var dim = _embedder?.Dim ?? 0;
         lock (_speakersGate) _speakers.Reset(App.Settings.RememberVoices ? Voices.Voices.Where(v => v.Embedding.Length == dim) : []);
@@ -97,6 +100,7 @@ public sealed class CallSession
         _run?.Cancel();
         _run = null;
         RefreshRememberedVoices();
+        SaveCall();
         if (App.Settings.MicPassthrough == MicPassthrough.Always) { Voice.Interrupt(); Voice.ApplyPassthrough(callActive: false); }
         else Voice.Close();
         _window?.Hide();
@@ -110,6 +114,39 @@ public sealed class CallSession
         Voice.Dispose();
         _recognizer?.Dispose();
         _embedder?.Dispose();
+    }
+
+    /// Звонок закончился: расшифровка — во вкладку «Звонки» (если сохранение не выключено).
+    private void SaveCall()
+    {
+        if (!App.Settings.SaveCalls || Model.History.Count == 0) return;
+        var call = new CallRecord
+        {
+            Started = _started,
+            Duration = DateTimeOffset.Now - _started,
+            Lines = Model.History.Select(l => new CallLine(
+                new DateTimeOffset(l.Time), l.Speaker is > 0 ? l.Speaker : null, l.Speaker == 0, l.Original,
+                l.SameLanguage ? null : l.Translation)).ToList(),
+            Names = Model.Names.ToDictionary(),
+        };
+        try
+        {
+            Calls.Save(call);
+            Log.Write($"calls: saved, {call.Lines.Count} lines");
+        }
+        catch (IOException error)
+        {
+            Log.Write($"calls: save failed {error.Message}");
+        }
+    }
+
+    /// Выжимка — моделью перевода, через тот же прокси.
+    public CallSummarizer CreateSummarizer()
+    {
+        var http = TranslationHttp.Create(App.Settings.TranslationProxy);
+        return new CallSummarizer(_prompts, () => App.Settings,
+            new OpenRouterClient(http, () => CredentialStore.Read(CredentialStore.OpenRouterKey), () => App.Settings.OpenRouterApi),
+            new OllamaClient(_http, () => App.Settings.OllamaUrl));
     }
 
     /// Вы назвали собеседника — запоминаем его голос (если это разрешено в настройках).
@@ -137,7 +174,7 @@ public sealed class CallSession
 
     public void ApplyCaptureExclusion() => _window?.ApplyCaptureExclusion(App.Settings.HideFromScreenCapture);
 
-    private void Ui(Action action) => _ui.TryEnqueue(() => action());
+    public void Ui(Action action) => _ui.TryEnqueue(() => action());
 
     private async Task RunAsync(CancellationToken cancel)
     {

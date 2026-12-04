@@ -129,6 +129,8 @@ public sealed class SubtitlesModel : INotifyPropertyChanged
     private readonly Dictionary<int, string> _names = [];
 
     public ObservableCollection<SubtitleLine> Lines { get; } = [];
+    /// Весь звонок (в окне — только последние строки): из него сохраняется расшифровка.
+    public List<SubtitleLine> History { get; } = [];
 
     /// Вы назвали собеседника (имя уже без пробелов по краям; пустое — вернули номер).
     public event Action<int, string>? Renamed;
@@ -171,6 +173,7 @@ public sealed class SubtitlesModel : INotifyPropertyChanged
     public void Add(SubtitleLine line)
     {
         Lines.Add(line);
+        History.Add(line);
         while (Lines.Count > Keep) Lines.RemoveAt(0);
         UpdateLabels();
     }
@@ -225,6 +228,7 @@ public sealed class SubtitlesModel : INotifyPropertyChanged
     public void Clear()
     {
         Lines.Clear();
+        History.Clear();
         _names.Clear();
     }
 

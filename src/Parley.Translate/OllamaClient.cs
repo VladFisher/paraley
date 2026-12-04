@@ -9,7 +9,7 @@ public sealed class OllamaClient(HttpClient http, Func<string> baseUrl)
 {
     /// Ответ потоком (NDJSON): onPartial получает весь текст, готовый к этому моменту.
     public async Task<string> StreamAsync(string model, string system, string user, Action<string> onPartial,
-        TimeSpan timeout, CancellationToken cancel)
+        TimeSpan timeout, CancellationToken cancel, int context = 2048)
     {
         if (string.IsNullOrWhiteSpace(model)) throw new TranslationException("Не выбрана модель Ollama — укажите её в настройках");
         var body = new JsonObject
@@ -21,7 +21,7 @@ public sealed class OllamaClient(HttpClient http, Func<string> baseUrl)
             ["stream"] = true,
             ["think"] = false,
             ["keep_alive"] = "10m",
-            ["options"] = new JsonObject { ["temperature"] = 0, ["num_ctx"] = 2048 },
+            ["options"] = new JsonObject { ["temperature"] = 0, ["num_ctx"] = context },
         };
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timer.CancelAfter(timeout);
@@ -60,7 +60,7 @@ public sealed class OllamaClient(HttpClient http, Func<string> baseUrl)
         }
     }
 
-    public async Task<string> CompleteAsync(string model, string system, string user, TimeSpan timeout, CancellationToken cancel)
+    public async Task<string> CompleteAsync(string model, string system, string user, TimeSpan timeout, CancellationToken cancel, int context = 2048)
     {
         if (string.IsNullOrWhiteSpace(model)) throw new TranslationException("Не выбрана модель Ollama — укажите её в настройках");
         var body = new JsonObject
@@ -72,7 +72,7 @@ public sealed class OllamaClient(HttpClient http, Func<string> baseUrl)
             ["stream"] = false,
             ["think"] = false,
             ["keep_alive"] = "10m",
-            ["options"] = new JsonObject { ["temperature"] = 0, ["num_ctx"] = 2048 },
+            ["options"] = new JsonObject { ["temperature"] = 0, ["num_ctx"] = context },
         };
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timer.CancelAfter(timeout);

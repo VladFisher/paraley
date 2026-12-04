@@ -2,20 +2,88 @@
 <Page
     x:Class="Parley.App.Pages.CallsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid Padding="28,22">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Parley.App.Pages">
+  <Grid Padding="28,22" RowSpacing="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <TextBlock Text="Звонки" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,16" />
-    <AutoSuggestBox Grid.Row="1" PlaceholderText="Поиск по репликам, участникам и выжимкам" QueryIcon="Find" />
-    <!-- Этап 4: список звонков из %LOCALAPPDATA%\Parley\Calls -->
-    <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+    <TextBlock Text="Звонки" Style="{StaticResource TitleTextBlockStyle}" />
+    <AutoSuggestBox x:Name="Search" Grid.Row="1" PlaceholderText="Поиск по репликам, участникам и выжимкам" QueryIcon="Find"
+                    TextChanged="OnSearch" />
+
+    <ListView x:Name="List" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick">
+      <ListView.ItemContainerStyle>
+        <Style TargetType="ListViewItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="Padding" Value="0" />
+          <Setter Property="Margin" Value="0,0,0,3" />
+        </Style>
+      </ListView.ItemContainerStyle>
+      <ListView.ItemTemplate>
+        <DataTemplate x:DataType="local:CallItem">
+          <Border Style="{StaticResource SettingCard}" MinHeight="0" Padding="14,10">
+            <Border.ContextFlyout>
+              <MenuFlyout>
+                <MenuFlyoutItem Text="Открыть" Tag="{x:Bind Id}" Click="OnOpen" Icon="OpenFile" />
+                <MenuFlyoutItem Text="Скопировать расшифровку" Tag="{x:Bind Id}" Click="OnCopy" Icon="Copy" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Удалить" Tag="{x:Bind Id}" Click="OnDelete" Icon="Delete" />
+              </MenuFlyout>
+            </Border.ContextFlyout>
+            <Grid ColumnSpacing="16">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="150" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind DateText}" />
+                <TextBlock Text="{x:Bind DurationText}" Style="{StaticResource SettingHint}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind ParticipantsText}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{x:Bind Preview}" Style="{StaticResource SettingHint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Border Visibility="{x:Bind SummaryVisibility}" CornerRadius="10" Padding="8,1"
+                        Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+                  <TextBlock Text="выжимка" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                </Border>
+                <Button Content="Открыть" Tag="{x:Bind Id}" Click="OnOpen" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+    <StackPanel x:Name="Empty" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
       <FontIcon Glyph="&#xE717;" FontSize="32" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-      <TextBlock TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxWidth="360"
-                 Text="Здесь появятся звонки с синхронным переводом: расшифровка сохраняется, когда режим выключают." />
+      <TextBlock x:Name="EmptyText" TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxWidth="380" />
     </StackPanel>
+
+    <Grid Grid.Row="3" ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <CheckBox x:Name="SaveBox" Content="Сохранять звонки" Click="OnSaveChanged" />
+      <TextBlock x:Name="Count" Grid.Column="2" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <Button x:Name="DeleteAll" Grid.Column="3" Content="Удалить все…">
+        <Button.Flyout>
+          <Flyout x:Name="ConfirmFlyout">
+            <StackPanel Spacing="10" MaxWidth="280">
+              <TextBlock TextWrapping="Wrap" Text="Удалить все звонки с расшифровками и выжимками? Это действие нельзя отменить." />
+              <Button Content="Удалить все" Click="OnConfirmDeleteAll" Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+    </Grid>
   </Grid>
 </Page>

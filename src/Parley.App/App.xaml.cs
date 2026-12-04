@@ -49,12 +49,25 @@ public partial class App : Application
         Session.StateChanged += _ => UpdateTalkKey();
         if (Settings.MicPassthrough == MicPassthrough.Always) Session.VoiceSettingsChanged();
 
+        Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().Activated += (_, e) =>
+            Session.Ui(() => HandleArguments((e.Data as Microsoft.UI.Xaml.LaunchActivatedEventArgs)?.Arguments
+                ?? (e.Data as Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs)?.Arguments ?? ""));
+
         // Первый запуск — сразу показываем настройки (дальше будет мастер первого запуска, этап 5).
         if (!File.Exists(AppPaths.Settings))
         {
             Settings.Save(AppPaths.Settings);
             ShowWindow(MainWindow.Section.Settings);
         }
+    }
+
+    /// Повторный запуск Parley: без аргументов — окно, «--calls» — «Звонки», «--toggle» — вкл/выкл перевод.
+    private void HandleArguments(string arguments)
+    {
+        Log.Write($"activated again: {arguments}");
+        if (arguments.Contains("--toggle")) Session.Toggle();
+        else if (arguments.Contains("--calls")) ShowWindow(MainWindow.Section.Calls);
+        else ShowWindow(MainWindow.Section.Calls);
     }
 
     /// Перерегистрирует сочетание после изменения в настройках. false — сочетание занято другим приложением.
@@ -64,6 +77,20 @@ public partial class App : Application
         var ok = _hotkey.Register(Settings.ToggleShortcut);
         _tray?.SetShortcut(ok ? Settings.ToggleShortcut?.Display : null);
         return ok;
+    }
+
+    private readonly Dictionary<Guid, Parley.App.Calls.CallWindow> _callWindows = [];
+
+    /// Окно звонка: одно на звонок, повторное открытие — на передний план.
+    public void OpenCall(Guid id)
+    {
+        if (!_callWindows.TryGetValue(id, out var window))
+        {
+            window = new Parley.App.Calls.CallWindow(id);
+            window.Closed += (_, _) => _callWindows.Remove(id);
+            _callWindows[id] = window;
+        }
+        window.Activate();
     }
 
     /// Клавиша «говорю» перехватывается, только пока идёт перевод и включена озвучка.
@@ -94,6 +121,7 @@ public partial class App : Application
         _hotkey?.Dispose();
         _talkKey?.Dispose();
         _tray?.Dispose();
+        foreach (var call in _callWindows.Values.ToList()) call.Close();
         _window?.AllowClose();
         _window?.Close();
         Log.Write("exit");
