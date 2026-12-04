@@ -42,6 +42,10 @@ public sealed class AppSettings
 
     public TranslationProvider Translation { get; set; } = TranslationProvider.OpenRouter;
     public string OpenRouterModel { get; set; } = DefaultOpenRouterModel;
+    /// Свой сервер, совместимый с OpenRouter (например, openrouter-proxy за границей). Пусто — openrouter.ai.
+    public string OpenRouterBaseUrl { get; set; } = "";
+    /// Прокси только для запросов перевода: http://host:port или socks5://host:port. Пусто — системный прокси Windows.
+    public string TranslationProxy { get; set; } = "";
     public string OllamaUrl { get; set; } = DefaultOllamaUrl;
     public string OllamaModel { get; set; } = "";
 
@@ -55,6 +59,17 @@ public sealed class AppSettings
     public bool HideFromScreenCapture { get; set; } = true;
     public bool SaveCalls { get; set; } = true;
     public bool RememberVoices { get; set; } = true;
+
+    /// Адрес API с «/» на конце — так к нему правильно приклеиваются относительные пути.
+    public Uri OpenRouterApi
+    {
+        get
+        {
+            var text = OpenRouterBaseUrl.Trim();
+            if (text.Length == 0 || !Uri.TryCreate(text, UriKind.Absolute, out _)) return new Uri("https://openrouter.ai/api/v1/");
+            return new Uri(text.EndsWith('/') ? text : text + "/");
+        }
+    }
 
     internal static readonly JsonSerializerOptions Json = new()
     {

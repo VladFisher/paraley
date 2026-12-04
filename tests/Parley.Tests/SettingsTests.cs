@@ -79,3 +79,19 @@ public sealed class SettingsTests : IDisposable
             call.Transcript(withTranslation: true));
     }
 }
+
+public class OpenRouterApiTests
+{
+    [Theory]
+    [InlineData("", "https://openrouter.ai/api/v1/")]
+    [InlineData("not a url", "https://openrouter.ai/api/v1/")]
+    [InlineData("http://proxy.example:8787/api/v1", "http://proxy.example:8787/api/v1/")]
+    [InlineData("http://proxy.example:8787/api/v1/", "http://proxy.example:8787/api/v1/")]
+    public void BaseUrlEndsWithSlash(string configured, string expected) =>
+        Assert.Equal(expected, new AppSettings { OpenRouterBaseUrl = configured }.OpenRouterApi.ToString());
+
+    [Fact]
+    public void ChatPathJoinsUnderApi() =>
+        Assert.Equal("http://p:8787/api/v1/chat/completions",
+            new Uri(new AppSettings { OpenRouterBaseUrl = "http://p:8787/api/v1" }.OpenRouterApi, "chat/completions").ToString());
+}

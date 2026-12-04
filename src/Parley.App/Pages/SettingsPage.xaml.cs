@@ -44,6 +44,8 @@ public sealed partial class SettingsPage : Page
         CableStatus.Text = cable ? "✓ CABLE Input найден" : "Не найден";
         CableLink.Visibility = cable ? Visibility.Collapsed : Visibility.Visible;
 
+        ProxyBox.Text = s.TranslationProxy;
+        BaseUrlBox.Text = s.OpenRouterBaseUrl;
         UpdateProvider();
         _loading = false;
         if (CredentialStore.Read(CredentialStore.OpenRouterKey) is { } key)
@@ -53,14 +55,13 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private static readonly HttpClient Http = new();
-
     private async Task CheckKeyAsync(string key)
     {
         KeyStatus.Text = "Проверяю ключ…";
         try
         {
-            var info = await new OpenRouterClient(Http, () => key).CheckKeyAsync(key, CancellationToken.None);
+            using var http = TranslationHttp.Create(App.Settings.TranslationProxy);
+            var info = await new OpenRouterClient(http, () => key, () => App.Settings.OpenRouterApi).CheckKeyAsync(key, CancellationToken.None);
             if (info is null) { KeyStatus.Text = "Ключ не подходит — проверьте его на openrouter.ai/keys"; return; }
             var balance = info.Limit is { } limit ? $", осталось ${limit - info.Usage:F2}" : "";
             KeyStatus.Text = $"Ключ работает{(info.Label.Length > 0 ? $" ({info.Label})" : "")}{balance}. Хранится в диспетчере учётных данных Windows";
@@ -93,7 +94,7 @@ public sealed partial class SettingsPage : Page
     {
         var s = App.Settings;
         var cloud = s.Translation == TranslationProvider.OpenRouter;
-        KeyCard.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
+        KeyCard.Visibility = BaseUrlCard.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
         ProviderHint.Text = cloud
             ? "Распознанный текст фраз уходит в OpenRouter; звук остаётся на компьютере"
             : "Всё на компьютере. Нужна запущенная Ollama и желательно видеокарта";
@@ -118,6 +119,16 @@ public sealed partial class SettingsPage : Page
         if (s.Translation != providerBefore) UpdateProvider();
         App.SaveSettings();
         App.Session.ApplyCaptureExclusion();
+    }
+
+    private void OnTextLostFocus(object sender, RoutedEventArgs e)
+    {
+        var s = App.Settings;
+        var changed = s.TranslationProxy != ProxyBox.Text.Trim() || s.OpenRouterBaseUrl != BaseUrlBox.Text.Trim();
+        s.TranslationProxy = ProxyBox.Text.Trim();
+        s.OpenRouterBaseUrl = BaseUrlBox.Text.Trim();
+        App.SaveSettings();
+        if (changed && CredentialStore.Read(CredentialStore.OpenRouterKey) is { } key) _ = CheckKeyAsync(key);
     }
 
     private void OnModelLostFocus(object sender, RoutedEventArgs e)

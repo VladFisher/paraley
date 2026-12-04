@@ -15,7 +15,8 @@ public sealed class CallSession
 {
     private readonly DispatcherQueue _ui;
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    private readonly CallTranslator _translator;
+    private readonly Prompts _prompts;
+    private CallTranslator? _translator;
     private ParakeetRecognizer? _recognizer;
     private SubtitlesWindow? _window;
     private CancellationTokenSource? _run;
@@ -29,10 +30,7 @@ public sealed class CallSession
     {
         _ui = ui;
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Parley/0.1");
-        _translator = new CallTranslator(
-            Prompts.LoadDefault(), () => App.Settings,
-            new OpenRouterClient(_http, () => CredentialStore.Read(CredentialStore.OpenRouterKey)),
-            new OllamaClient(_http, () => App.Settings.OllamaUrl));
+        _prompts = Prompts.LoadDefault();
     }
 
     public void Toggle()
@@ -50,7 +48,9 @@ public sealed class CallSession
         _window ??= new SubtitlesWindow(Model, Stop);
         _window.ShowQuietly();
         _run = new CancellationTokenSource();
-        _ = RunAsync(_run.Token);
+        // Весь конвейер — в пуле потоков (MTA): звуковые COM-объекты Windows не работают из потока интерфейса (STA).
+        var token = _run.Token;
+        _ = Task.Run(() => RunAsync(token));
         StateChanged?.Invoke(true);
     }
 
@@ -88,6 +88,11 @@ public sealed class CallSession
                 Ui(() => Model.Status = "Загружаю модель распознавания…");
                 _recognizer = await Task.Run(() => new ParakeetRecognizer(ModelStore.ParakeetDir(AppPaths.Models)), cancel);
             }
+            // Прокси и адрес API берутся на момент включения: поменяли в настройках — перевключите перевод.
+            var translationHttp = TranslationHttp.Create(App.Settings.TranslationProxy);
+            _translator = new CallTranslator(_prompts, () => App.Settings,
+                new OpenRouterClient(translationHttp, () => CredentialStore.Read(CredentialStore.OpenRouterKey), () => App.Settings.OpenRouterApi),
+                new OllamaClient(_http, () => App.Settings.OllamaUrl));
             splitter = new SileroPhraseSplitter(ModelStore.VadPath(AppPaths.Models));
             capture = await SystemAudioCapture.CreateAsync();
             Log.Write($"call: capture {capture.Format}");
@@ -124,7 +129,9 @@ public sealed class CallSession
 
     private async Task HandlePhraseAsync(float[] phrase, CancellationToken cancel)
     {
+        var started = DateTime.Now;
         var text = await _recognizer!.RecognizeAsync(phrase, cancel);
+        Log.Write($"call: phrase {phrase.Length / 16000.0:F1} s recognized in {(DateTime.Now - started).TotalMilliseconds:F0} ms, {text.Length} chars");
         if (text.Length == 0) return;
         var language = App.Settings.SubtitleLanguage;
         var line = new SubtitleLine(_nextLine++, text, DateTime.Now);
@@ -152,7 +159,7 @@ public sealed class CallSession
         try
         {
             var started = DateTime.Now;
-            var translation = await _translator.TranslateIncomingAsync(line.Original, language, context, cancel);
+            var translation = await _translator!.TranslateIncomingAsync(line.Original, language, context, cancel);
             Log.Write($"call: line {line.Id} translated in {(DateTime.Now - started).TotalMilliseconds:F0} ms");
             Ui(() => line.Translation = translation);
         }

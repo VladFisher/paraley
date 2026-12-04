@@ -54,6 +54,26 @@
           </StackPanel>
         </Grid>
       </Border>
+      <Border x:Name="ProxyCard" Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Прокси для перевода" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Если OpenRouter недоступен без VPN. Например, v2rayN: socks5://127.0.0.1:10808. Пусто — системный прокси Windows. Применяется при следующем включении перевода" />
+          </StackPanel>
+          <TextBox x:Name="ProxyBox" Grid.Column="1" Width="260" VerticalAlignment="Center" PlaceholderText="socks5://127.0.0.1:10808" LostFocus="OnTextLostFocus" />
+        </Grid>
+      </Border>
+      <Border x:Name="BaseUrlCard" Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Адрес API" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Свой сервер, совместимый с OpenRouter. Пусто — openrouter.ai" />
+          </StackPanel>
+          <TextBox x:Name="BaseUrlBox" Grid.Column="1" Width="260" VerticalAlignment="Center" PlaceholderText="https://openrouter.ai/api/v1" LostFocus="OnTextLostFocus" />
+        </Grid>
+      </Border>
       <Border Style="{StaticResource SettingCard}">
         <Grid ColumnSpacing="12">
           <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

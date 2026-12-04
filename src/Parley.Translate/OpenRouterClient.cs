@@ -9,9 +9,8 @@ namespace Parley.Translate;
 
 /// OpenRouter: chat/completions без потока. Размышления отключаем (reasoning.effort = none);
 /// модель, которая так не умеет, отвечает 400 — запоминаем её и повторяем без этого параметра (как в Parakey).
-public sealed class OpenRouterClient(HttpClient http, Func<string?> apiKey)
+public sealed class OpenRouterClient(HttpClient http, Func<string?> apiKey, Func<Uri> apiBase)
 {
-    public static readonly Uri ApiBase = new("https://openrouter.ai/api/v1/");
     private readonly ConcurrentDictionary<string, bool> _plainModels = new();
 
     public sealed record KeyInfo(string Label, double Usage, double? Limit, bool IsFreeTier);
@@ -24,7 +23,7 @@ public sealed class OpenRouterClient(HttpClient http, Func<string?> apiKey)
         for (var attempt = 0; ; attempt++)
         {
             var plain = _plainModels.ContainsKey(model);
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(ApiBase, "chat/completions"))
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(apiBase(), "chat/completions"))
             {
                 Content = new StringContent(Body(model, system, user, plain).ToJsonString(), Encoding.UTF8, "application/json"),
             };
@@ -67,7 +66,7 @@ public sealed class OpenRouterClient(HttpClient http, Func<string?> apiKey)
     /// Проверка ключа: GET /key. null — ключ не подходит.
     public async Task<KeyInfo?> CheckKeyAsync(string key, CancellationToken cancel)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(ApiBase, "key"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(apiBase(), "key"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         using var response = await http.SendAsync(request, cancel);
         if (response.StatusCode == HttpStatusCode.Unauthorized) return null;

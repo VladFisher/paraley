@@ -14,6 +14,7 @@ public sealed partial class SubtitlesWindow : Window
     public SubtitlesModel Model { get; }
     private readonly Action _stop;
     private bool _allowClose;
+    private bool _pinned = true;
 
     public SubtitlesWindow(SubtitlesModel model, Action stop)
     {
@@ -38,9 +39,20 @@ public sealed partial class SubtitlesWindow : Window
             LanguageBox.Items.Add(new ComboBoxItem { Content = language.Title(), Tag = language });
         SelectLanguage(App.Settings.SubtitleLanguage);
 
+        // Прокрутка «прижата к низу», пока вы не пролистали вверх: тогда новые строки и переводы её двигают.
+        Scroller.ViewChanged += (_, e) =>
+        {
+            if (e.IsIntermediate) return;
+            _pinned = Scroller.VerticalOffset >= Scroller.ScrollableHeight - 24;
+            ToLatest.Visibility = _pinned ? Visibility.Collapsed : Visibility.Visible;
+        };
+        Scroller.RegisterPropertyChangedCallback(ScrollViewer.ExtentHeightProperty, (_, _) =>
+        {
+            if (_pinned) DispatcherQueue.TryEnqueue(ScrollToEnd);
+        });
         Model.Lines.CollectionChanged += (_, _) =>
         {
-            if (Model.Lines.Count > 0) LinesView.ScrollIntoView(Model.Lines[^1]);
+            if (Model.Lines.Count == 0) { _pinned = true; ToLatest.Visibility = Visibility.Collapsed; }
         };
         AppWindow.Closing += (_, args) =>
         {
@@ -93,6 +105,15 @@ public sealed partial class SubtitlesWindow : Window
     }
 
     private void OnStop(object sender, RoutedEventArgs e) => _stop();
+
+    private void ScrollToEnd() => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true);
+
+    private void OnToLatest(object sender, RoutedEventArgs e)
+    {
+        _pinned = true;
+        ToLatest.Visibility = Visibility.Collapsed;
+        ScrollToEnd();
+    }
 
     private const uint WDA_NONE = 0, WDA_EXCLUDEFROMCAPTURE = 0x11;
 

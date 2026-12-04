@@ -33,7 +33,9 @@ public sealed class SystemAudioCapture : ISystemAudioCapture
     }
 
     /// exclude=true — всё, кроме дерева процессов pid; false — только оно.
-    public static Task<SystemAudioCapture> CreateAsync() => CreateAsync(Environment.ProcessId, exclude: true);
+    /// Создаётся в пуле потоков (MTA): из потока интерфейса (STA) IAudioClient не приводится — E_NOINTERFACE.
+    /// Пользоваться объектом тоже нужно не из потока интерфейса.
+    public static Task<SystemAudioCapture> CreateAsync() => Task.Run(() => CreateAsync(Environment.ProcessId, exclude: true));
 
     public static async Task<SystemAudioCapture> CreateAsync(int pid, bool exclude)
     {
