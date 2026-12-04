@@ -82,7 +82,9 @@ public sealed class AppSettings
 
     public bool VoiceEnabled { get; set; } = true;
     public TranslationLanguage VoiceLanguage { get; set; } = TranslationLanguage.English;
-    public string Voice { get; set; } = "male-1";
+    public VoiceGender VoiceGender { get; set; } = VoiceGender.Male;
+    /// Микрофон для «говорю» и для микрофона в кабель; пусто — выбрать самому (не CABLE Output).
+    public string MicrophoneId { get; set; } = "";
     public MicPassthrough MicPassthrough { get; set; } = MicPassthrough.DuringTranslation;
 
     public bool HideFromScreenCapture { get; set; } = true;

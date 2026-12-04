@@ -19,6 +19,7 @@ return args.FirstOrDefault() switch
     "selftest" => await SelfExclusion(args[1]),
     "cabletest" => await CableTest(args[1], args[2]),
     "embed" => Embed(args[1], args.Skip(2).ToArray()),
+    "record" => await Record(args[1], double.Parse(args[2]), args[3]),
     _ => Usage(),
 };
 
@@ -259,6 +260,25 @@ static int Embed(string model, string[] wavs)
         });
         Console.WriteLine(Path.GetFileNameWithoutExtension(wavs[i]).PadRight(6) + string.Join(" ", row));
     }
+    return 0;
+}
+
+// Записать устройство ввода по части имени (например, «CABLE Output») в wav.
+static async Task<int> Record(string name, double seconds, string output)
+{
+    using var e = new MMDeviceEnumerator();
+    var device = e.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active)
+        .FirstOrDefault(d => d.FriendlyName.Contains(name, StringComparison.OrdinalIgnoreCase));
+    if (device is null) { Console.WriteLine($"«{name}» не найдено"); return 1; }
+    using var capture = new WasapiCapture(device, true, 20);
+    using var writer = new WaveFileWriter(output, capture.WaveFormat);
+    double peak = 0, p = 0, sq = 0; long n = 0;
+    capture.DataAvailable += (_, a) => { writer.Write(a.Buffer, 0, a.BytesRecorded); p = 0; Measure(capture.WaveFormat, a.Buffer, a.BytesRecorded, ref p, ref sq, ref n); peak = Math.Max(peak, p); };
+    capture.StartRecording();
+    await Task.Delay(TimeSpan.FromSeconds(seconds));
+    capture.StopRecording();
+    await Task.Delay(200);
+    Console.WriteLine($"{device.FriendlyName}: {seconds} с, пик {peak:F3}");
     return 0;
 }
 

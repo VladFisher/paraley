@@ -14,13 +14,19 @@ public sealed class CallTranslator(Prompts prompts, Func<AppSettings> settings, 
         return result;
     }
 
-    /// Пока без потока: onPartial получает готовый перевод один раз. Поток — на этапе 3.
+    /// Потоком: onPartial получает весь перевод, готовый к этому моменту, — его озвучивают по предложениям.
     public async Task<string> TranslateOutgoingAsync(
         string line, TranslationLanguage language, IReadOnlyList<string> context, Action<string> onPartial, CancellationToken cancel)
     {
-        var answer = await CompleteAsync(CallPrompt.OutgoingSystem(prompts, language), CallPrompt.User(line, context), cancel);
+        var s = settings();
+        var system = CallPrompt.OutgoingSystem(prompts, language);
+        var user = CallPrompt.User(line, context);
+        void Partial(string text) => onPartial(CallPrompt.Clean(text));
+        var answer = s.Translation == TranslationProvider.OpenRouter
+            ? await openRouter.StreamAsync(s.OpenRouterModel, system, user, Partial, TimeSpan.FromSeconds(20), cancel)
+            : await ollama.StreamAsync(s.OllamaModel, system, user, Partial, TimeSpan.FromSeconds(60), cancel);
         var result = CallPrompt.Clean(answer);
-        onPartial(result);
+        if (result.Length == 0) throw new TranslationException("Модель вернула пустой перевод");
         return result;
     }
 

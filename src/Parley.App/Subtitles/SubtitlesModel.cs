@@ -62,7 +62,7 @@ public sealed class SubtitleLine(SubtitlesModel owner, int id, string original, 
 
     public void OnLabelTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (Speaker is null) return;
+        if (Speaker is not > 0) return; // «Вы» не переименовываются
         _editing = true;
         owner.RequestEditing();
         Changed(nameof(IsEditing));
@@ -125,6 +125,7 @@ public sealed class SubtitlesModel : INotifyPropertyChanged
 {
     private const int Keep = 60;
     private string _status = "";
+    private bool _recording, _speaking;
     private readonly Dictionary<int, string> _names = [];
 
     public ObservableCollection<SubtitleLine> Lines { get; } = [];
@@ -138,8 +139,32 @@ public sealed class SubtitlesModel : INotifyPropertyChanged
     public string Status
     {
         get => _status;
-        set { _status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); }
+        set { _status = value; Changed(nameof(Status)); Changed(nameof(DisplayStatus)); }
     }
+
+    /// Пока держат клавишу «говорю» — подсказка вместо состояния.
+    public string DisplayStatus => _recording ? "Говорите… отпустите клавишу — перевод прозвучит собеседнику" : _status;
+
+    public bool Recording
+    {
+        get => _recording;
+        set { _recording = value; Changed(nameof(DisplayStatus)); Changed(nameof(DotBrush)); }
+    }
+
+    /// Звучит или стоит в очереди озвучка вашей речи — видна кнопка «Стоп».
+    public bool Speaking
+    {
+        get => _speaking;
+        set { _speaking = value; Changed(nameof(StopVisibility)); }
+    }
+
+    public Visibility StopVisibility => _speaking ? Visibility.Visible : Visibility.Collapsed;
+
+    public SolidColorBrush DotBrush => new(_recording
+        ? Windows.UI.Color.FromArgb(255, 0xC9, 0xB3, 0xFF)
+        : Windows.UI.Color.FromArgb(255, 0x6C, 0xCB, 0x5F));
+
+    private void Changed(string name) => PropertyChanged?.Invoke(this, new(name));
 
     public SubtitleLine CreateLine(int id, string original, int? speaker) => new(this, id, original, speaker, DateTime.Now);
 
@@ -163,7 +188,8 @@ public sealed class SubtitlesModel : INotifyPropertyChanged
         }
     }
 
-    public string NameOf(int speaker) => _names.GetValueOrDefault(speaker) ?? $"Собеседник {speaker}";
+    /// 0 — «Вы», иначе имя или «Собеседник N».
+    public string NameOf(int speaker) => speaker == 0 ? "Вы" : _names.GetValueOrDefault(speaker) ?? $"Собеседник {speaker}";
 
     public string? CustomName(int speaker) => _names.GetValueOrDefault(speaker);
 
@@ -192,7 +218,7 @@ public sealed class SubtitlesModel : INotifyPropertyChanged
     {
         var many = Lines.Select(l => l.Speaker).OfType<int>().Distinct().Count() > 1;
         return Lines.Skip(Math.Max(0, Lines.Count - count))
-            .Select(l => many && l.Speaker is { } s ? $"{NameOf(s)}: {l.Original}" : l.Original)
+            .Select(l => l.Speaker == 0 ? $"Я: {l.Original}" : many && l.Speaker is { } s ? $"{NameOf(s)}: {l.Original}" : l.Original)
             .ToList();
     }
 

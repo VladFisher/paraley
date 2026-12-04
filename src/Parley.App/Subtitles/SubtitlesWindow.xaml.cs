@@ -53,6 +53,9 @@ public sealed partial class SubtitlesWindow : Window
         foreach (var language in Enum.GetValues<TranslationLanguage>())
             LanguageBox.Items.Add(new ComboBoxItem { Content = language.Title(), Tag = language });
         SelectLanguage(App.Settings.SubtitleLanguage);
+        foreach (var language in Enum.GetValues<TranslationLanguage>())
+            VoiceLanguageBox.Items.Add(new ComboBoxItem { Content = "🔊 " + language.Title(), Tag = language });
+        VoiceLanguageBox.SelectedItem = VoiceLanguageBox.Items.OfType<ComboBoxItem>().First(i => (TranslationLanguage)i.Tag == App.Settings.VoiceLanguage);
 
         // Прокрутка «прижата к низу», пока вы не пролистали вверх: тогда новые строки и переводы её двигают.
         Scroller.ViewChanged += (_, e) =>
@@ -81,6 +84,7 @@ public sealed partial class SubtitlesWindow : Window
 
     public void ShowQuietly()
     {
+        UpdateVoiceVisibility();
         ApplyCaptureExclusion(App.Settings.HideFromScreenCapture);
         AppWindow.Show(activateWindow: false);
     }
@@ -167,6 +171,21 @@ public sealed partial class SubtitlesWindow : Window
     }
 
     private void OnStop(object sender, RoutedEventArgs e) => _stop();
+
+    private void OnStopSpeech(object sender, RoutedEventArgs e) => App.Session.Voice.Interrupt();
+
+    private void OnVoiceLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (VoiceLanguageBox.SelectedItem is not ComboBoxItem { Tag: TranslationLanguage language }) return;
+        if (App.Settings.VoiceLanguage == language) return;
+        App.Settings.VoiceLanguage = language;
+        App.SaveSettings();
+        App.Session.VoiceSettingsChanged();
+    }
+
+    /// Озвучка выключена — второй язык не нужен.
+    public void UpdateVoiceVisibility() =>
+        VoiceLanguageBox.Visibility = App.Settings.VoiceEnabled ? Visibility.Visible : Visibility.Collapsed;
 
     private void ScrollToEnd() => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true);
 

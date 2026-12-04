@@ -11,6 +11,7 @@ public partial class App : Application
 
     private TrayIcon? _tray;
     private GlobalHotkey? _hotkey;
+    private TalkKeyHook? _talkKey;
     private MainWindow? _window;
     private readonly Parley.App.Subtitles.TogglePill _pill = new();
 
@@ -41,6 +42,13 @@ public partial class App : Application
         _hotkey = new GlobalHotkey(Session.Toggle);
         ApplyShortcut();
 
+        _talkKey = new TalkKeyHook { Key = Settings.TalkKey };
+        _talkKey.Pressed += () => Session.Voice.BeginRecording();
+        _talkKey.Released += held => Session.Voice.EndRecording(held);
+        _talkKey.Cancelled += () => Session.Voice.CancelRecording();
+        Session.StateChanged += _ => UpdateTalkKey();
+        if (Settings.MicPassthrough == MicPassthrough.Always) Session.VoiceSettingsChanged();
+
         // Первый запуск — сразу показываем настройки (дальше будет мастер первого запуска, этап 5).
         if (!File.Exists(AppPaths.Settings))
         {
@@ -56,6 +64,14 @@ public partial class App : Application
         var ok = _hotkey.Register(Settings.ToggleShortcut);
         _tray?.SetShortcut(ok ? Settings.ToggleShortcut?.Display : null);
         return ok;
+    }
+
+    /// Клавиша «говорю» перехватывается, только пока идёт перевод и включена озвучка.
+    public void UpdateTalkKey()
+    {
+        if (_talkKey is null) return;
+        _talkKey.Key = Settings.TalkKey;
+        _talkKey.Enabled = Session.TalkEnabled;
     }
 
     /// Пока в настройках записывают новое сочетание, старое не должно срабатывать.
@@ -76,6 +92,7 @@ public partial class App : Application
         Session.Shutdown();
         _pill.Close();
         _hotkey?.Dispose();
+        _talkKey?.Dispose();
         _tray?.Dispose();
         _window?.AllowClose();
         _window?.Close();

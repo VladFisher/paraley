@@ -55,6 +55,42 @@ public static class ModelStore
         Log.Write("models: parakeet ready");
     }
 
+    private const string TtsReleases = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/";
+
+    public static string VoiceDir(string root, string voiceId) => Path.Combine(root, "vits-piper-" + voiceId);
+
+    public static bool HasVoice(string root, string voiceId) =>
+        Directory.Exists(VoiceDir(root, voiceId)) && Directory.GetFiles(VoiceDir(root, voiceId), "*.onnx").Length > 0
+        && File.Exists(Path.Combine(VoiceDir(root, voiceId), "tokens.txt"));
+
+    /// Голос Piper (~67 МБ архив): скачать и распаковать при первом использовании.
+    public static async Task EnsureVoiceAsync(string root, string voiceId, HttpClient http, Action<string> progress, CancellationToken cancel)
+    {
+        if (HasVoice(root, voiceId)) return;
+        Directory.CreateDirectory(root);
+        var name = "vits-piper-" + voiceId;
+        var archive = Path.Combine(root, name + ".tar.bz2");
+        await DownloadAsync(http, TtsReleases + name + ".tar.bz2", archive, percent => progress($"Скачиваю голос… {percent}%"), cancel);
+        progress("Распаковываю голос…");
+        await ExtractAsync(archive, root, cancel);
+        if (!HasVoice(root, voiceId)) throw new InvalidOperationException("Голос не распаковался");
+        Log.Write($"models: voice {voiceId} ready");
+    }
+
+    private static async Task ExtractAsync(string archive, string root, CancellationToken cancel)
+    {
+        var tar = Process.Start(new ProcessStartInfo("tar.exe", $"-xjf \"{archive}\" -C \"{root}\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardError = true,
+        }) ?? throw new InvalidOperationException("tar.exe не запустился");
+        var errors = await tar.StandardError.ReadToEndAsync(cancel);
+        await tar.WaitForExitAsync(cancel);
+        File.Delete(archive);
+        if (tar.ExitCode != 0) throw new InvalidOperationException($"Архив не распаковался: {errors.Trim()}");
+    }
+
     private static async Task DownloadAsync(HttpClient http, string url, string path, Action<int> percent, CancellationToken cancel)
     {
         var temp = path + ".part";

@@ -112,8 +112,34 @@
       <Border Style="{StaticResource SettingCard}">
         <Grid ColumnSpacing="12">
           <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <TextBlock Text="Язык озвучки" VerticalAlignment="Center" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Язык озвучки" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="На него переводится ваша речь. Японский голосом пока не озвучить" />
+          </StackPanel>
           <ComboBox x:Name="VoiceLanguageBox" Grid.Column="1" MinWidth="180" VerticalAlignment="Center" SelectionChanged="OnChanged" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Голос" />
+            <TextBlock x:Name="VoiceHint" Style="{StaticResource SettingHint}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ComboBox x:Name="VoiceGenderBox" MinWidth="140" SelectionChanged="OnChanged" />
+            <Button x:Name="PreviewButton" Content="▶ Прослушать" Click="OnPreview" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Микрофон" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Ваш настоящий микрофон — для реплик с клавишей и для микрофона в кабель" />
+          </StackPanel>
+          <ComboBox x:Name="MicBox" Grid.Column="1" MinWidth="260" MaxWidth="320" VerticalAlignment="Center" SelectionChanged="OnChanged" />
         </Grid>
       </Border>
       <Border Style="{StaticResource SettingCard}">

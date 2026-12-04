@@ -30,6 +30,7 @@ public sealed class CallSession
 
     public SubtitlesModel Model { get; } = new();
     public VoiceBook Voices { get; } = new(AppPaths.Voices);
+    public VoiceOut Voice { get; }
     public bool IsRunning { get; private set; }
     public event Action<bool>? StateChanged;
 
@@ -39,6 +40,24 @@ public sealed class CallSession
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Parley/0.1");
         _prompts = Prompts.LoadDefault();
         Model.Renamed += OnRenamed;
+        Voice = new VoiceOut(Ui, Model, () => _translator, () => _recognizer, _http);
+    }
+
+    /// Клавиша «говорю» работает, пока идёт перевод и включена озвучка вашей речи.
+    public bool TalkEnabled => IsRunning && App.Settings.VoiceEnabled;
+
+    /// Поменяли язык, голос, микрофон или «микрофон в кабель» — применить к идущему звонку.
+    public void VoiceSettingsChanged()
+    {
+        _window?.UpdateVoiceVisibility();
+        var needed = (IsRunning && (App.Settings.VoiceEnabled || App.Settings.MicPassthrough != MicPassthrough.Off))
+                     || App.Settings.MicPassthrough == MicPassthrough.Always;
+        if (!needed) { Voice.Close(); return; }
+        Voice.Close();
+        Voice.Open();
+        Voice.ApplyPassthrough(IsRunning);
+        if (IsRunning && App.Settings.VoiceEnabled) Voice.Prepare();
+        if (IsRunning) Model.Status = ListeningStatus();
     }
 
     public void Toggle()
@@ -58,6 +77,11 @@ public sealed class CallSession
         Model.Status = "Включаю…";
         _window ??= new SubtitlesWindow(Model, Stop);
         _window.ShowQuietly();
+        if (App.Settings.VoiceEnabled || App.Settings.MicPassthrough != MicPassthrough.Off)
+        {
+            Voice.Open();
+            Voice.ApplyPassthrough(callActive: true);
+        }
         _run = new CancellationTokenSource();
         // Весь конвейер — в пуле потоков (MTA): звуковые COM-объекты Windows не работают из потока интерфейса (STA).
         var token = _run.Token;
@@ -73,6 +97,8 @@ public sealed class CallSession
         _run?.Cancel();
         _run = null;
         RefreshRememberedVoices();
+        if (App.Settings.MicPassthrough == MicPassthrough.Always) { Voice.Interrupt(); Voice.ApplyPassthrough(callActive: false); }
+        else Voice.Close();
         _window?.Hide();
         StateChanged?.Invoke(false);
     }
@@ -81,6 +107,7 @@ public sealed class CallSession
     {
         Stop();
         _window?.CloseForExit();
+        Voice.Dispose();
         _recognizer?.Dispose();
         _embedder?.Dispose();
     }
@@ -144,6 +171,7 @@ public sealed class CallSession
             var audio = Channel.CreateUnbounded<float[]>(new UnboundedChannelOptions { SingleReader = true });
             capture.Chunk += chunk => audio.Writer.TryWrite(chunk);
             capture.Start();
+            if (App.Settings.VoiceEnabled) Voice.Prepare();
             Ui(() => Model.Status = ListeningStatus());
 
             await foreach (var chunk in audio.Reader.ReadAllAsync(cancel))
@@ -163,11 +191,12 @@ public sealed class CallSession
         }
     }
 
-    private static string ListeningStatus()
+    private string ListeningStatus()
     {
         var s = App.Settings;
         if (s.Translation == TranslationProvider.OpenRouter && CredentialStore.Read(CredentialStore.OpenRouterKey) is null)
             return "Нет ключа OpenRouter — только оригинал";
+        if (s.VoiceEnabled && Voice.Problem is { } problem) return problem;
         return "Слушаю звонок…";
     }
 
@@ -180,6 +209,12 @@ public sealed class CallSession
         Log.Write($"call: phrase {seconds:F1} s recognized in {(DateTime.Now - started).TotalMilliseconds:F0} ms, {text.Length} chars");
         var who = await voice;
         if (text.Length == 0) return;
+        // Ваша озвучка, вернувшаяся звуком со стороны собеседника, — не его реплика.
+        if (Voice.IsEchoOfMine(text))
+        {
+            Log.Write("call: dropped echo of own voice");
+            return;
+        }
         var language = App.Settings.SubtitleLanguage;
         var id = _nextLine++;
         var added = new TaskCompletionSource<(SubtitleLine, IReadOnlyList<string>)>();
@@ -204,7 +239,7 @@ public sealed class CallSession
             Ui(() => line.SameLanguage = true);
             return;
         }
-        if (ListeningStatus() != "Слушаю звонок…") return;
+        if (App.Settings.Translation == TranslationProvider.OpenRouter && CredentialStore.Read(CredentialStore.OpenRouterKey) is null) return;
         _ = TranslateAsync(line, language, context, cancel);
     }
 

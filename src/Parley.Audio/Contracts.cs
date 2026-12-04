@@ -13,10 +13,10 @@ public interface IAudioSource : IDisposable
 /// ProcessLoopbackMode = EXCLUDE_TARGET_PROCESS_TREE }. Доступно с Windows 10 2004.
 public interface ISystemAudioCapture : IAudioSource;
 
-/// Этап 3. Микрофон пользователя (устройство по умолчанию для связи).
+/// Микрофон пользователя (выбранный в настройках, не CABLE Output).
 public interface IMicrophoneCapture : IAudioSource;
 
-/// Этап 3. Вывод озвучки и (по настройке) микрофона в CABLE Input.
+/// Вывод озвучки и (по настройке) микрофона в CABLE Input.
 public interface ICableOutput : IDisposable
 {
     void Play(float[] samples, int sampleRate);

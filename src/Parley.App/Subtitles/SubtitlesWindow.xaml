@@ -17,19 +17,27 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <Border x:Name="DragArea" Background="Transparent" CornerRadius="4" Padding="6,4">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <FontIcon Glyph="&#xE76F;" FontSize="14" Opacity="0.55" VerticalAlignment="Center" />
-          <Ellipse Width="7" Height="7" Fill="#6CCB5F" VerticalAlignment="Center" />
-          <TextBlock Text="{x:Bind Model.Status, Mode=OneWay}" FontSize="12" Opacity="0.7" VerticalAlignment="Center"
+          <Ellipse Width="7" Height="7" Fill="{x:Bind Model.DotBrush, Mode=OneWay}" VerticalAlignment="Center" />
+          <TextBlock Text="{x:Bind Model.DisplayStatus, Mode=OneWay}" FontSize="12" Opacity="0.7" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </Border>
-      <ComboBox x:Name="LanguageBox" Grid.Column="1" FontSize="12" MinWidth="140" Padding="10,2,0,2"
-                ToolTipService.ToolTip="На какой язык переводить речь собеседника"
+      <Button Grid.Column="1" Padding="10,4" FontSize="12" Background="#C42B1C" Foreground="White"
+              Visibility="{x:Bind Model.StopVisibility, Mode=OneWay}" Click="OnStopSpeech"
+              ToolTipService.ToolTip="Прервать озвучку вашей реплики (или коротко нажмите клавишу)" Content="■ Стоп" />
+      <ComboBox x:Name="LanguageBox" Grid.Column="2" FontSize="12" MinWidth="140" Padding="10,2,0,2"
+                ToolTipService.ToolTip="Субтитры: на какой язык переводить речь собеседника"
                 SelectionChanged="OnLanguageChanged" />
-      <Button Grid.Column="2" Padding="8,4" Click="OnStop" ToolTipService.ToolTip="Выключить синхронный перевод">
+      <ComboBox x:Name="VoiceLanguageBox" Grid.Column="3" FontSize="12" MinWidth="140" Padding="10,2,0,2"
+                ToolTipService.ToolTip="Озвучка: на какой язык переводить и озвучивать вашу речь собеседнику"
+                SelectionChanged="OnVoiceLanguageChanged" />
+      <Button Grid.Column="4" Padding="8,4" Click="OnStop" ToolTipService.ToolTip="Выключить синхронный перевод">
         <FontIcon Glyph="&#xE7E8;" FontSize="12" />
       </Button>
     </Grid>

@@ -35,6 +35,10 @@ public sealed partial class SettingsPage : Page
             (MicPassthrough.Off, "Выключено"), (MicPassthrough.DuringTranslation, "Во время перевода"), (MicPassthrough.Always, "Всегда"));
 
         VoiceSwitch.IsOn = s.VoiceEnabled;
+        Fill(VoiceGenderBox, s.VoiceGender, (VoiceGender.Male, "Мужской"), (VoiceGender.Female, "Женский"));
+        var mics = AudioDevices.Microphones();
+        Fill(MicBox, s.MicrophoneId, [("", "Автоматически"), .. mics.Select(m => (m.Id, m.Name))]);
+        UpdateVoiceHint();
         HideSwitch.IsOn = s.HideFromScreenCapture;
         SaveCallsSwitch.IsOn = s.SaveCalls;
         RememberSwitch.IsOn = s.RememberVoices;
@@ -112,13 +116,51 @@ public sealed partial class SettingsPage : Page
         s.SubtitleLanguage = Selected(SubtitleLanguageBox, s.SubtitleLanguage);
         s.VoiceLanguage = Selected(VoiceLanguageBox, s.VoiceLanguage);
         s.MicPassthrough = Selected(PassthroughBox, s.MicPassthrough);
+        var voiceBefore = (s.VoiceEnabled, s.VoiceLanguage, s.VoiceGender, s.MicrophoneId, s.MicPassthrough, s.TalkKey);
         s.VoiceEnabled = VoiceSwitch.IsOn;
+        s.VoiceGender = Selected(VoiceGenderBox, s.VoiceGender);
+        s.MicrophoneId = Selected(MicBox, s.MicrophoneId);
         s.HideFromScreenCapture = HideSwitch.IsOn;
         s.SaveCalls = SaveCallsSwitch.IsOn;
         s.RememberVoices = RememberSwitch.IsOn;
         if (s.Translation != providerBefore) UpdateProvider();
         App.SaveSettings();
         App.Session.ApplyCaptureExclusion();
+        UpdateVoiceHint();
+        if (voiceBefore != (s.VoiceEnabled, s.VoiceLanguage, s.VoiceGender, s.MicrophoneId, s.MicPassthrough, s.TalkKey))
+        {
+            App.Session.VoiceSettingsChanged();
+            App.Current.UpdateTalkKey();
+        }
+    }
+
+    private void UpdateVoiceHint()
+    {
+        var s = App.Settings;
+        var voice = VoiceCatalog.Pick(s.VoiceLanguage, s.VoiceGender);
+        VoiceHint.Text = voice is null
+            ? $"{s.VoiceLanguage.Title()} язык голосом пока не озвучить"
+            : voice.Gender == s.VoiceGender
+                ? $"Piper, {voice.Title}. Скачивается при первом использовании (~67 МБ), работает на этом компьютере"
+                : $"Для этого языка есть только голос «{voice.Title}»";
+        PreviewButton.IsEnabled = voice is not null;
+    }
+
+    private async void OnPreview(object sender, RoutedEventArgs e)
+    {
+        PreviewButton.IsEnabled = false;
+        try
+        {
+            await App.Session.Voice.PreviewAsync(App.Settings.VoiceLanguage, App.Settings.VoiceGender);
+        }
+        catch (Exception error)
+        {
+            VoiceHint.Text = $"Не удалось озвучить: {error.Message}";
+        }
+        finally
+        {
+            PreviewButton.IsEnabled = true;
+        }
     }
 
     // ---- Сочетание вкл/выкл ----
