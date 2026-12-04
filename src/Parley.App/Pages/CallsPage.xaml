@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Parley.App.Pages.CallsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Padding="28,22">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <TextBlock Text="Звонки" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,16" />
+    <AutoSuggestBox Grid.Row="1" PlaceholderText="Поиск по репликам, участникам и выжимкам" QueryIcon="Find" />
+    <!-- Этап 4: список звонков из %LOCALAPPDATA%\Parley\Calls -->
+    <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+      <FontIcon Glyph="&#xE717;" FontSize="32" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+      <TextBlock TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxWidth="360"
+                 Text="Здесь появятся звонки с синхронным переводом: расшифровка сохраняется, когда режим выключают." />
+    </StackPanel>
+  </Grid>
+</Page>

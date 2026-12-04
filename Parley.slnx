@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Parley.App/Parley.App.csproj" />
+    <Project Path="src/Parley.Audio/Parley.Audio.csproj" />
+    <Project Path="src/Parley.Core/Parley.Core.csproj" />
+    <Project Path="src/Parley.Speech/Parley.Speech.csproj" />
+    <Project Path="src/Parley.Translate/Parley.Translate.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Parley.Tests/Parley.Tests.csproj" />
+  </Folder>
+</Solution>

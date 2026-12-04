@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Parley.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Parley">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="32" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Grid x:Name="TitleBar" Padding="12,0,0,0">
+      <TextBlock Text="Parley" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
+    </Grid>
+
+    <NavigationView
+        x:Name="Nav"
+        Grid.Row="1"
+        PaneDisplayMode="Left"
+        IsBackButtonVisible="Collapsed"
+        IsSettingsVisible="False"
+        OpenPaneLength="210"
+        SelectionChanged="OnSelectionChanged">
+      <NavigationView.MenuItems>
+        <NavigationViewItem Content="Звонки" Tag="Calls" Icon="Phone" />
+        <NavigationViewItem Content="Голоса" Tag="Voices" Icon="People" />
+      </NavigationView.MenuItems>
+      <NavigationView.FooterMenuItems>
+        <NavigationViewItem Content="Настройки" Tag="Settings" Icon="Setting" />
+      </NavigationView.FooterMenuItems>
+      <Frame x:Name="ContentFrame" />
+    </NavigationView>
+  </Grid>
+</Window>

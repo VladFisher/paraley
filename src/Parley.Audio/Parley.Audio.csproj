@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(ParleyWindowsTfm)</TargetFramework>
+    <SupportedOSPlatformVersion>$(ParleyMinWindows)</SupportedOSPlatformVersion>
+    <RootNamespace>Parley.Audio</RootNamespace>
+    <!-- Собирается и на macOS/Linux, но работает только на Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" />
+    <ProjectReference Include="..\Parley.Core\Parley.Core.csproj" />
+  </ItemGroup>
+</Project>

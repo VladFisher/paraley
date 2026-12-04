@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(ParleyWindowsTfm)</TargetFramework>
+    <TargetPlatformMinVersion>$(ParleyMinWindows)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(ParleyMinWindows)</SupportedOSPlatformVersion>
+    <RootNamespace>Parley.App</RootNamespace>
+    <AssemblyName>Parley</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <!-- Без MSIX: обычный exe, установщик и обновления — Velopack (этап 5). -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="H.NotifyIcon.WinUI" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Parley.Core\Parley.Core.csproj" />
+    <ProjectReference Include="..\Parley.Audio\Parley.Audio.csproj" />
+    <ProjectReference Include="..\Parley.Speech\Parley.Speech.csproj" />
+    <ProjectReference Include="..\Parley.Translate\Parley.Translate.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\prompts.json" Link="prompts.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

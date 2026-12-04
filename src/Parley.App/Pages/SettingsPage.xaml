@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Parley.App.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer>
+    <StackPanel Padding="28,22,28,28" Spacing="3" MaxWidth="900" HorizontalAlignment="Stretch">
+      <TextBlock Text="Настройки" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,10" />
+
+      <TextBlock Text="Управление" Style="{StaticResource SettingGroup}" Margin="0,0,0,6" />
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Включить и выключить синхронный перевод" />
+            <TextBlock x:Name="ShortcutHint" Style="{StaticResource SettingHint}" Text="Работает из любого приложения" />
+          </StackPanel>
+          <!-- Запись своего сочетания — этап 1 -->
+          <Button x:Name="ShortcutButton" Grid.Column="1" VerticalAlignment="Center" IsEnabled="False" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Клавиша «говорю собеседнику»" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Удерживайте и говорите; короткое нажатие прерывает озвучку" />
+          </StackPanel>
+          <ComboBox x:Name="TalkKeyBox" Grid.Column="1" MinWidth="180" VerticalAlignment="Center" SelectionChanged="OnChanged" />
+        </Grid>
+      </Border>
+
+      <TextBlock Text="Перевод" Style="{StaticResource SettingGroup}" />
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Чем переводить" />
+            <TextBlock x:Name="ProviderHint" Style="{StaticResource SettingHint}" />
+          </StackPanel>
+          <ComboBox x:Name="ProviderBox" Grid.Column="1" MinWidth="180" VerticalAlignment="Center" SelectionChanged="OnChanged" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Модель" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Для синхронного перевода важна скорость: подойдут быстрые модели без размышлений" />
+          </StackPanel>
+          <TextBox x:Name="ModelBox" Grid.Column="1" MinWidth="260" VerticalAlignment="Center" LostFocus="OnModelLostFocus" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Язык субтитров" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Речь собеседника переводится на этот язык; речь на нём показывается без перевода" />
+          </StackPanel>
+          <ComboBox x:Name="SubtitleLanguageBox" Grid.Column="1" MinWidth="180" VerticalAlignment="Center" SelectionChanged="OnChanged" />
+        </Grid>
+      </Border>
+
+      <TextBlock Text="Озвучка вашей речи" Style="{StaticResource SettingGroup}" />
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <TextBlock Text="Озвучивать мою речь собеседнику" VerticalAlignment="Center" />
+          <ToggleSwitch x:Name="VoiceSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Toggled="OnChanged" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <TextBlock Text="Язык озвучки" VerticalAlignment="Center" />
+          <ComboBox x:Name="VoiceLanguageBox" Grid.Column="1" MinWidth="180" VerticalAlignment="Center" SelectionChanged="OnChanged" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Виртуальный микрофон" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="В звонке выберите микрофоном «CABLE Output»" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock x:Name="CableStatus" VerticalAlignment="Center" />
+            <HyperlinkButton x:Name="CableLink" Content="Установить VB-CABLE" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Мой микрофон в кабель без клавиши" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Собеседник слышит и ваш голос, и переводы" />
+          </StackPanel>
+          <ComboBox x:Name="PassthroughBox" Grid.Column="1" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnChanged" />
+        </Grid>
+      </Border>
+
+      <TextBlock Text="Окно субтитров и данные" Style="{StaticResource SettingGroup}" />
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Скрывать субтитры при демонстрации экрана" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Вы их видите, собеседник в записи и трансляции — нет" />
+          </StackPanel>
+          <ToggleSwitch x:Name="HideSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Toggled="OnChanged" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Сохранять звонки" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Расшифровка сохраняется, когда режим выключают. Только на этом компьютере" />
+          </StackPanel>
+          <ToggleSwitch x:Name="SaveCallsSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Toggled="OnChanged" />
+        </Grid>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Запоминать голоса названных собеседников" />
+            <TextBlock Style="{StaticResource SettingHint}" Text="Хранится отпечаток — 256 чисел, не запись" />
+          </StackPanel>
+          <ToggleSwitch x:Name="RememberSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Toggled="OnChanged" />
+        </Grid>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <Version>0.1.0</Version>
+    <Company>Parley</Company>
+    <Product>Parley</Product>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- Минимальная Windows для всех Windows-проектов: 10 22H2 и новее. -->
+    <ParleyWindowsTfm>net10.0-windows10.0.19041.0</ParleyWindowsTfm>
+    <ParleyMinWindows>10.0.19041.0</ParleyMinWindows>
+  </PropertyGroup>
+</Project>
