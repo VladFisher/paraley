@@ -1,0 +1,320 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+using SherpaOnnx;
+using Parley.Spike;
+
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+return args.FirstOrDefault() switch
+{
+    "devices" => Devices(),
+    "asr" => Asr(args[1], args.Skip(2).Where((a, i) => !a.StartsWith("--") && !args[i + 1].StartsWith("--")).ToArray(),
+                 int.Parse(Option("--threads") ?? "4"), Option("--provider") ?? "cpu"),
+    "loopback" => await Loopback(double.Parse(args[1]), args[2], exclude: args.Contains("--exclude-self")),
+    "play" => Play(args[1], Option("--device")),
+    "tone" => Tone(Option("--device") ?? "CABLE Input", double.Parse(Option("--seconds") ?? "2")),
+    "hook" => Hook(double.Parse(args[1])),
+    "selftest" => await SelfExclusion(args[1]),
+    _ => Usage(),
+};
+
+string? Option(string name)
+{
+    var i = Array.IndexOf(args, name);
+    return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+}
+
+static int Usage()
+{
+    Console.WriteLine("""
+        devices                                   звуковые устройства
+        asr <model-dir> <wav...> [--threads N] [--provider cpu|cuda|directml]
+        loopback <seconds> <out.wav> [--exclude-self]   звук системы (с --exclude-self — без этого процесса)
+        play <wav> [--device имя]                 проиграть файл
+        tone [--device "CABLE Input"] [--seconds 2]     тон 440 Гц в устройство
+        hook <seconds>                            правый Ctrl через WH_KEYBOARD_LL
+        """);
+    return 2;
+}
+
+// ---------- устройства ----------
+static int Devices()
+{
+    using var e = new MMDeviceEnumerator();
+    foreach (var flow in new[] { DataFlow.Render, DataFlow.Capture })
+    {
+        string? def = null;
+        try { def = e.GetDefaultAudioEndpoint(flow, Role.Communications).ID; } catch (COMException) { }
+        Console.WriteLine(flow == DataFlow.Render ? "Вывод:" : "Ввод:");
+        foreach (var d in e.EnumerateAudioEndPoints(flow, DeviceState.Active))
+        {
+            var f = d.AudioClient.MixFormat;
+            Console.WriteLine($"  {(d.ID == def ? "*" : " ")} {d.FriendlyName}  [{f.SampleRate} Гц, {f.Channels} кан.]");
+        }
+    }
+    return 0;
+}
+
+// ---------- распознавание ----------
+static int Asr(string modelDir, string[] wavs, int threads, string provider)
+{
+    var config = new OfflineRecognizerConfig();
+    config.FeatConfig.SampleRate = 16000;
+    config.FeatConfig.FeatureDim = 80;
+    config.ModelConfig.Transducer.Encoder = Path.Combine(modelDir, "encoder.int8.onnx");
+    config.ModelConfig.Transducer.Decoder = Path.Combine(modelDir, "decoder.int8.onnx");
+    config.ModelConfig.Transducer.Joiner = Path.Combine(modelDir, "joiner.int8.onnx");
+    config.ModelConfig.Tokens = Path.Combine(modelDir, "tokens.txt");
+    config.ModelConfig.ModelType = "nemo_transducer";
+    config.ModelConfig.NumThreads = threads;
+    config.ModelConfig.Provider = provider;
+    config.DecodingMethod = "greedy_search";
+
+    var load = Stopwatch.StartNew();
+    using var recognizer = new OfflineRecognizer(config);
+    Console.WriteLine($"Модель загружена за {load.Elapsed.TotalSeconds:F2} с ({provider}, потоков: {threads})");
+
+    foreach (var wav in wavs)
+    {
+        var samples = ReadMono16k(wav);
+        var seconds = samples.Length / 16000.0;
+        string text = "";
+        var times = new List<double>();
+        for (var run = 0; run < 3; run++)
+        {
+            var sw = Stopwatch.StartNew();
+            using var stream = recognizer.CreateStream();
+            stream.AcceptWaveform(16000, samples);
+            recognizer.Decode(stream);
+            text = stream.Result.Text;
+            times.Add(sw.Elapsed.TotalSeconds);
+        }
+        Console.WriteLine($"{Path.GetFileName(wav)}: {seconds:F1} с звука → первый прогон {times[0]:F3} с, " +
+                          $"дальше {times.Skip(1).Average():F3} с (RTF {times.Skip(1).Average() / seconds:F3})");
+        Console.WriteLine($"  «{text.Trim()}»");
+    }
+    return 0;
+}
+
+static float[] ReadMono16k(string path)
+{
+    using var reader = new WaveFileReader(path);
+    var provider = reader.ToSampleProvider();
+    if (provider.WaveFormat.Channels > 1) provider = provider.ToMono();
+    if (provider.WaveFormat.SampleRate != 16000)
+        provider = new NAudio.Wave.SampleProviders.WdlResamplingSampleProvider(provider, 16000);
+    var all = new List<float>();
+    var buffer = new float[16000];
+    int n;
+    while ((n = provider.Read(buffer, 0, buffer.Length)) > 0) all.AddRange(buffer.AsSpan(0, n));
+    return all.ToArray();
+}
+
+// ---------- звук системы ----------
+static async Task<int> Loopback(double seconds, string output, bool exclude)
+{
+    if (exclude) return await ProcessLoopbackRecord(seconds, output);
+    WasapiCapture capture = new WasapiLoopbackCapture();
+    Console.WriteLine($"Захват: {(exclude ? "process loopback, без этого процесса" : "весь звук системы")}, формат {capture.WaveFormat}");
+
+    using var writer = new WaveFileWriter(output, capture.WaveFormat);
+    var bytesPerSecond = capture.WaveFormat.AverageBytesPerSecond;
+    long total = 0;
+    double peak = 0, sumSquares = 0;
+    long count = 0;
+    var second = 0;
+    var done = new TaskCompletionSource();
+    capture.DataAvailable += (_, e) =>
+    {
+        writer.Write(e.Buffer, 0, e.BytesRecorded);
+        Measure(capture.WaveFormat, e.Buffer, e.BytesRecorded, ref peak, ref sumSquares, ref count);
+        total += e.BytesRecorded;
+        if (total / bytesPerSecond > second)
+        {
+            second = (int)(total / bytesPerSecond);
+            var rms = count > 0 ? Math.Sqrt(sumSquares / count) : 0;
+            Console.WriteLine($"  {second,3} с: пик {peak:F3}, RMS {rms:F4}");
+            peak = 0; sumSquares = 0; count = 0;
+        }
+    };
+    capture.RecordingStopped += (_, e) =>
+    {
+        if (e.Exception is not null) Console.WriteLine($"Остановлено с ошибкой: {e.Exception.Message}");
+        done.TrySetResult();
+    };
+    capture.StartRecording();
+    await Task.Delay(TimeSpan.FromSeconds(seconds));
+    capture.StopRecording();
+    await done.Task;
+    capture.Dispose();
+    Console.WriteLine($"Записано {total / (double)bytesPerSecond:F1} с в {output}");
+    return 0;
+}
+
+static async Task<int> ProcessLoopbackRecord(double seconds, string output)
+{
+    using var capture = await ProcessLoopback.CreateAsync(Environment.ProcessId, exclude: true);
+    Console.WriteLine($"Захват: process loopback без этого процесса, {capture.Format}");
+    var format = WaveFormat.CreateIeeeFloatWaveFormat(capture.SampleRate, capture.Channels);
+    using var writer = new WaveFileWriter(output, format);
+    var perSecond = capture.SampleRate * capture.Channels;
+    long total = 0; var second = 0; double peak = 0, sum = 0; long count = 0;
+    var started = DateTime.Now;
+    capture.Data += samples =>
+    {
+        writer.WriteSamples(samples, 0, samples.Length);
+        foreach (var x in samples) { var a = Math.Abs(x); if (a > peak) peak = a; sum += x * x; count++; }
+        total += samples.Length;
+        if (total / perSecond > second)
+        {
+            second = (int)(total / perSecond);
+            Console.WriteLine($"  {second,3} с: пик {peak:F3}, RMS {(count > 0 ? Math.Sqrt(sum / count) : 0):F4}");
+            peak = 0; sum = 0; count = 0;
+        }
+    };
+    capture.Start();
+    await Task.Delay(TimeSpan.FromSeconds(seconds));
+    capture.Stop();
+    Console.WriteLine($"Записано {total / (double)perSecond:F1} с звука за {(DateTime.Now - started).TotalSeconds:F1} с в {output}");
+    return 0;
+}
+
+// Этот процесс играет файл и одновременно пишет звук системы без себя: в записи должна быть тишина.
+static async Task<int> SelfExclusion(string wav)
+{
+    using var capture = await ProcessLoopback.CreateAsync(Environment.ProcessId, exclude: true);
+    double peak = 0;
+    capture.Data += samples => { foreach (var x in samples) peak = Math.Max(peak, Math.Abs(x)); };
+    capture.Start();
+    var player = Task.Run(() => Play(wav, null));
+    await player;
+    await Task.Delay(500);
+    capture.Stop();
+    Console.WriteLine($"Свой звук в захвате: пик {peak:F4} — {(peak < 0.01 ? "исключён" : "НЕ исключён")}");
+    return 0;
+}
+
+static void Measure(WaveFormat format, byte[] buffer, int bytes, ref double peak, ref double sumSquares, ref long count)
+{
+    if (format.Encoding == WaveFormatEncoding.IeeeFloat || (format.Encoding == WaveFormatEncoding.Extensible && format.BitsPerSample == 32))
+    {
+        var floats = MemoryMarshal.Cast<byte, float>(buffer.AsSpan(0, bytes));
+        foreach (var s in floats) { var a = Math.Abs(s); if (a > peak) peak = a; sumSquares += s * s; count++; }
+    }
+    else if (format.BitsPerSample == 16)
+    {
+        var shorts = MemoryMarshal.Cast<byte, short>(buffer.AsSpan(0, bytes));
+        foreach (var v in shorts) { var s = v / 32768.0; var a = Math.Abs(s); if (a > peak) peak = a; sumSquares += s * s; count++; }
+    }
+}
+
+// ---------- вывод ----------
+static MMDevice? FindRender(string? name)
+{
+    using var e = new MMDeviceEnumerator();
+    if (name is null) return e.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+    return e.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
+        .FirstOrDefault(d => d.FriendlyName.Contains(name, StringComparison.OrdinalIgnoreCase));
+}
+
+static int Play(string wav, string? device)
+{
+    var target = FindRender(device);
+    if (target is null) { Console.WriteLine($"Устройство «{device}» не найдено"); return 1; }
+    using var reader = new WaveFileReader(wav);
+    using var output = new WasapiOut(target, AudioClientShareMode.Shared, true, 100);
+    output.Init(reader);
+    output.Play();
+    Console.WriteLine($"Играю {Path.GetFileName(wav)} в «{target.FriendlyName}»");
+    while (output.PlaybackState == PlaybackState.Playing) Thread.Sleep(50);
+    return 0;
+}
+
+static int Tone(string device, double seconds)
+{
+    var target = FindRender(device);
+    if (target is null) { Console.WriteLine($"Устройство «{device}» не найдено"); return 1; }
+    var tone = new NAudio.Wave.SampleProviders.SignalGenerator(48000, 1) { Frequency = 440, Gain = 0.2 }
+        .Take(TimeSpan.FromSeconds(seconds));
+    var sw = Stopwatch.StartNew();
+    using var output = new WasapiOut(target, AudioClientShareMode.Shared, true, 50);
+    output.Init(tone);
+    output.Play();
+    Console.WriteLine($"Тон 440 Гц в «{target.FriendlyName}», запуск за {sw.ElapsedMilliseconds} мс");
+    while (output.PlaybackState == PlaybackState.Playing) Thread.Sleep(20);
+    return 0;
+}
+
+// ---------- клавиатура ----------
+static int Hook(double seconds) => KeyboardSpike.Run(seconds);
+
+static class KeyboardSpike
+{
+    private const int WH_KEYBOARD_LL = 13;
+    private const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
+    private const int VK_RCONTROL = 0xA3, VK_LCONTROL = 0xA2, VK_RMENU = 0xA5;
+    private const uint LLKHF_INJECTED = 0x10;
+
+    private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+    private static HookProc? _proc;
+    private static DateTime _down;
+    private static bool _held;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
+
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint thread);
+    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool PeekMessage(out MSG msg, IntPtr hwnd, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] private static extern bool TranslateMessage(ref MSG msg);
+    [DllImport("user32.dll")] private static extern IntPtr DispatchMessage(ref MSG msg);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetModuleHandle(string? name);
+
+    public static int Run(double seconds)
+    {
+        _proc = Callback;
+        var hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+        if (hook == IntPtr.Zero) { Console.WriteLine($"Хук не поставлен, ошибка {Marshal.GetLastWin32Error()}"); return 1; }
+        Console.WriteLine($"Слушаю клавиатуру {seconds} с. Удерживайте правый Ctrl, пробуйте AltGr, Ctrl+C в разных окнах.");
+        var until = DateTime.Now.AddSeconds(seconds);
+        while (DateTime.Now < until)
+        {
+            while (PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { TranslateMessage(ref msg); DispatchMessage(ref msg); }
+            Thread.Sleep(5);
+        }
+        UnhookWindowsHookEx(hook);
+        return 0;
+    }
+
+    private static IntPtr Callback(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code >= 0)
+        {
+            var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+            var msg = (int)wParam;
+            var down = msg is WM_KEYDOWN or WM_SYSKEYDOWN;
+            var up = msg is WM_KEYUP or WM_SYSKEYUP;
+            var injected = (k.flags & LLKHF_INJECTED) != 0;
+            var name = k.vkCode switch { VK_RCONTROL => "правый Ctrl", VK_LCONTROL => "левый Ctrl", VK_RMENU => "правый Alt", _ => null };
+            if (k.vkCode == VK_RCONTROL)
+            {
+                if (down && !_held) { _held = true; _down = DateTime.Now; Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} правый Ctrl нажат{(injected ? " (программно)" : "")}"); }
+                if (up && _held) { _held = false; Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} правый Ctrl отпущен через {(DateTime.Now - _down).TotalMilliseconds:F0} мс"); }
+            }
+            else if (name is not null && (down || up))
+            {
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {name} {(down ? "нажат" : "отпущен")} scan={k.scanCode}{(injected ? " (программно)" : "")}");
+            }
+            else if (down && _held)
+            {
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} вместе с правым Ctrl: vk=0x{k.vkCode:X2} — это сочетание, не «говорю»");
+            }
+        }
+        return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+    }
+}

@@ -6,6 +6,9 @@
     <Project Path="src/Parley.Speech/Parley.Speech.csproj" />
     <Project Path="src/Parley.Translate/Parley.Translate.csproj" />
   </Folder>
+  <Folder Name="/spikes/">
+    <Project Path="spikes/Parley.Spike/Parley.Spike.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Parley.Tests/Parley.Tests.csproj" />
   </Folder>
