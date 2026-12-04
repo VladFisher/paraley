@@ -25,11 +25,40 @@ public sealed record Shortcut(bool Ctrl, bool Alt, bool Shift, bool Win, int Key
             if (Alt) parts.Add("Alt");
             if (Shift) parts.Add("Shift");
             if (Win) parts.Add("Win");
-            parts.Add(Key is >= 'A' and <= 'Z' or >= '0' and <= '9' ? ((char)Key).ToString() : $"0x{Key:X2}");
+            parts.Add(KeyName(Key));
             return string.Join("+", parts);
         }
     }
+
+    public static string KeyName(int key) => key switch
+    {
+        >= 'A' and <= 'Z' or >= '0' and <= '9' => ((char)key).ToString(),
+        >= 0x70 and <= 0x87 => $"F{key - 0x6F}",
+        0x20 => "Пробел",
+        0x2D => "Insert",
+        0x2E => "Delete",
+        0x24 => "Home",
+        0x23 => "End",
+        0x21 => "PageUp",
+        0x22 => "PageDown",
+        >= 0x60 and <= 0x69 => $"Num{key - 0x60}",
+        0xC0 => "`",
+        0xBD => "-",
+        0xBB => "=",
+        0xDB => "[",
+        0xDD => "]",
+        0xBA => ";",
+        0xDE => "'",
+        0xBC => ",",
+        0xBE => ".",
+        0xBF => "/",
+        0xDC => "\\",
+        _ => $"0x{key:X2}",
+    };
 }
+
+/// Место и размер окна в физических пикселях.
+public sealed record WindowBounds(int X, int Y, int Width, int Height);
 
 public sealed class AppSettings
 {
@@ -57,6 +86,7 @@ public sealed class AppSettings
     public MicPassthrough MicPassthrough { get; set; } = MicPassthrough.DuringTranslation;
 
     public bool HideFromScreenCapture { get; set; } = true;
+    public WindowBounds? SubtitlesBounds { get; set; }
     public bool SaveCalls { get; set; } = true;
     public bool RememberVoices { get; set; } = true;
 

@@ -5,24 +5,29 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Parley.App.Subtitles"
     Title="Parley — субтитры">
-  <Grid x:Name="Root" RequestedTheme="Dark" Background="#99101216">
+  <Grid x:Name="Root" RequestedTheme="Dark" Background="#66101216">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <!-- Верхняя строка: за неё окно перетаскивается; справа — язык и выключение. -->
-    <Grid Padding="14,6,6,4" ColumnSpacing="8">
+    <!-- Верхняя строка: за неё (всё, кроме языка и кнопки) окно перетаскивается — ручка слева и подсветка это показывают. -->
+    <Grid Padding="4,4,6,4" ColumnSpacing="8">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <StackPanel x:Name="DragArea" Orientation="Horizontal" Spacing="8" Background="Transparent" VerticalAlignment="Center">
-        <Ellipse Width="7" Height="7" Fill="#6CCB5F" VerticalAlignment="Center" />
-        <TextBlock Text="{x:Bind Model.Status, Mode=OneWay}" FontSize="12" Opacity="0.7" VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" />
-      </StackPanel>
+      <Border x:Name="DragArea" Background="Transparent" CornerRadius="4" Padding="6,4"
+              ToolTipService.ToolTip="Перетащите, чтобы передвинуть окно"
+              PointerEntered="OnDragEnter" PointerExited="OnDragExit" PointerPressed="OnDragPressed">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <FontIcon Glyph="&#xE76F;" FontSize="14" Opacity="0.55" VerticalAlignment="Center" />
+          <Ellipse Width="7" Height="7" Fill="#6CCB5F" VerticalAlignment="Center" />
+          <TextBlock Text="{x:Bind Model.Status, Mode=OneWay}" FontSize="12" Opacity="0.7" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
       <ComboBox x:Name="LanguageBox" Grid.Column="1" FontSize="12" MinWidth="140" Padding="10,2,0,2"
                 ToolTipService.ToolTip="На какой язык переводить речь собеседника"
                 SelectionChanged="OnLanguageChanged" />

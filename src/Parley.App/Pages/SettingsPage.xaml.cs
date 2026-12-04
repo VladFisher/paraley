@@ -22,7 +22,7 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         var s = App.Settings;
 
-        ShortcutButton.Content = s.ToggleShortcut?.Display ?? "Не задано";
+        ShortcutButton.Content = ShortcutText();
 
         Fill(TalkKeyBox, s.TalkKey,
             (TalkKey.RightAlt, "Правый Alt"), (TalkKey.RightCtrl, "Правый Ctrl"), (TalkKey.CopilotKey, "Клавиша Copilot"));
@@ -119,6 +119,86 @@ public sealed partial class SettingsPage : Page
         if (s.Translation != providerBefore) UpdateProvider();
         App.SaveSettings();
         App.Session.ApplyCaptureExclusion();
+    }
+
+    // ---- Сочетание вкл/выкл ----
+    private bool _recording;
+
+    private static string ShortcutText() => App.Settings.ToggleShortcut?.Display ?? "Не задано";
+
+    private void OnRecordShortcut(object sender, RoutedEventArgs e)
+    {
+        if (_recording) return;
+        _recording = true;
+        App.Current.SuspendShortcut();
+        ShortcutButton.Content = "Нажмите сочетание…";
+        ShortcutHint.Text = "Ctrl, Alt или Win вместе с клавишей. Esc — отмена";
+    }
+
+    private void OnShortcutKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (!_recording) return;
+        e.Handled = true;
+        var key = e.Key;
+        if (key is Windows.System.VirtualKey.Control or Windows.System.VirtualKey.Menu or Windows.System.VirtualKey.Shift
+            or Windows.System.VirtualKey.LeftWindows or Windows.System.VirtualKey.RightWindows
+            or Windows.System.VirtualKey.LeftControl or Windows.System.VirtualKey.RightControl
+            or Windows.System.VirtualKey.LeftMenu or Windows.System.VirtualKey.RightMenu
+            or Windows.System.VirtualKey.LeftShift or Windows.System.VirtualKey.RightShift) return;
+        if (key == Windows.System.VirtualKey.Escape) { FinishRecording(null); return; }
+
+        static bool Down(Windows.System.VirtualKey k) =>
+            Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var ctrl = Down(Windows.System.VirtualKey.Control);
+        var alt = Down(Windows.System.VirtualKey.Menu);
+        var shift = Down(Windows.System.VirtualKey.Shift);
+        var win = Down(Windows.System.VirtualKey.LeftWindows) || Down(Windows.System.VirtualKey.RightWindows);
+        if (!(ctrl || alt || win))
+        {
+            ShortcutHint.Text = "Нужен хотя бы Ctrl, Alt или Win";
+            return;
+        }
+        FinishRecording(new Shortcut(ctrl, alt, shift, win, (int)key));
+    }
+
+    private void OnShortcutLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_recording) FinishRecording(null);
+    }
+
+    private void OnDefaultShortcut(object sender, RoutedEventArgs e) => SetShortcut(Shortcut.Default);
+
+    private void OnClearShortcut(object sender, RoutedEventArgs e) => SetShortcut(null);
+
+    /// null — отмена записи: возвращаем прежнее сочетание.
+    private void FinishRecording(Shortcut? recorded)
+    {
+        _recording = false;
+        if (recorded is null)
+        {
+            App.Current.ApplyShortcut();
+            ShortcutButton.Content = ShortcutText();
+            ShortcutHint.Text = "Работает из любого приложения";
+            return;
+        }
+        SetShortcut(recorded);
+    }
+
+    private void SetShortcut(Shortcut? shortcut)
+    {
+        var previous = App.Settings.ToggleShortcut;
+        App.Settings.ToggleShortcut = shortcut;
+        if (!App.Current.ApplyShortcut())
+        {
+            App.Settings.ToggleShortcut = previous;
+            App.Current.ApplyShortcut();
+            ShortcutButton.Content = ShortcutText();
+            ShortcutHint.Text = $"{shortcut?.Display} уже занято другим приложением — выберите другое";
+            return;
+        }
+        App.SaveSettings();
+        ShortcutButton.Content = ShortcutText();
+        ShortcutHint.Text = shortcut is null ? "Без сочетания — включайте из значка в трее" : "Работает из любого приложения";
     }
 
     private void OnTextLostFocus(object sender, RoutedEventArgs e)

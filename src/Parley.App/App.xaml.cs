@@ -12,6 +12,9 @@ public partial class App : Application
     private TrayIcon? _tray;
     private GlobalHotkey? _hotkey;
     private MainWindow? _window;
+    private readonly Parley.App.Subtitles.TogglePill _pill = new();
+
+    public static new App Current => (App)Application.Current;
 
     public App()
     {
@@ -32,6 +35,7 @@ public partial class App : Application
             openSettings: () => ShowWindow(MainWindow.Section.Settings),
             exit: Quit);
         Session.StateChanged += tray.SetRunning;
+        Session.StateChanged += _pill.Show;
         _tray = tray;
 
         _hotkey = new GlobalHotkey(Session.Toggle);
@@ -54,6 +58,9 @@ public partial class App : Application
         return ok;
     }
 
+    /// Пока в настройках записывают новое сочетание, старое не должно срабатывать.
+    public void SuspendShortcut() => _hotkey?.Register(null);
+
     public static void SaveSettings() => Settings.Save(AppPaths.Settings);
 
     private void ShowWindow(MainWindow.Section section)
@@ -67,6 +74,7 @@ public partial class App : Application
     private void Quit()
     {
         Session.Shutdown();
+        _pill.Close();
         _hotkey?.Dispose();
         _tray?.Dispose();
         _window?.AllowClose();

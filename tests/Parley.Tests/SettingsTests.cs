@@ -95,3 +95,24 @@ public class OpenRouterApiTests
         Assert.Equal("http://p:8787/api/v1/chat/completions",
             new Uri(new AppSettings { OpenRouterBaseUrl = "http://p:8787/api/v1" }.OpenRouterApi, "chat/completions").ToString());
 }
+
+public class ShortcutTests
+{
+    [Theory]
+    [InlineData(true, true, false, false, 'T', "Ctrl+Alt+T")]
+    [InlineData(true, false, true, false, 0x71, "Ctrl+Shift+F2")]
+    [InlineData(false, false, false, true, 0x20, "Win+Пробел")]
+    [InlineData(true, true, false, false, 0xBF, "Ctrl+Alt+/")]
+    public void Display(bool ctrl, bool alt, bool shift, bool win, int key, string expected) =>
+        Assert.Equal(expected, new Shortcut(ctrl, alt, shift, win, key).Display);
+
+    [Fact]
+    public void BoundsRoundTrip()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "parley-bounds-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "settings.json");
+        new AppSettings { SubtitlesBounds = new WindowBounds(100, 200, 1200, 300) }.Save(path);
+        Assert.Equal(new WindowBounds(100, 200, 1200, 300), AppSettings.Load(path).SubtitlesBounds);
+        Directory.Delete(dir, true);
+    }
+}

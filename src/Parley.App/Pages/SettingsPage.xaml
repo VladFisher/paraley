@@ -15,8 +15,14 @@
             <TextBlock Text="Включить и выключить синхронный перевод" />
             <TextBlock x:Name="ShortcutHint" Style="{StaticResource SettingHint}" Text="Работает из любого приложения" />
           </StackPanel>
-          <!-- Запись своего сочетания — этап 1 -->
-          <Button x:Name="ShortcutButton" Grid.Column="1" VerticalAlignment="Center" IsEnabled="False" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="ShortcutButton" MinWidth="150" Click="OnRecordShortcut" KeyDown="OnShortcutKey"
+                    LostFocus="OnShortcutLostFocus" ToolTipService.ToolTip="Нажмите и затем нажмите новое сочетание" />
+            <Button Content="По умолчанию" Click="OnDefaultShortcut" />
+            <Button Click="OnClearShortcut" ToolTipService.ToolTip="Без сочетания">
+              <FontIcon Glyph="&#xE711;" FontSize="12" />
+            </Button>
+          </StackPanel>
         </Grid>
       </Border>
       <Border Style="{StaticResource SettingCard}">
