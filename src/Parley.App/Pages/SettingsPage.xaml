@@ -41,6 +41,19 @@
           <ComboBox x:Name="ProviderBox" Grid.Column="1" MinWidth="180" VerticalAlignment="Center" SelectionChanged="OnChanged" />
         </Grid>
       </Border>
+      <Border x:Name="KeyCard" Style="{StaticResource SettingCard}">
+        <Grid ColumnSpacing="12">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Ключ OpenRouter" />
+            <TextBlock x:Name="KeyStatus" Style="{StaticResource SettingHint}" Text="Ключ создаётся на openrouter.ai/keys" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <PasswordBox x:Name="KeyBox" Width="240" PlaceholderText="sk-or-…" />
+            <Button x:Name="KeySave" Content="Сохранить" Click="OnSaveKey" />
+          </StackPanel>
+        </Grid>
+      </Border>
       <Border Style="{StaticResource SettingCard}">
         <Grid ColumnSpacing="12">
           <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

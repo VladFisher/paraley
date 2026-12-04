@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Parley.App.Platform;
 using Parley.Audio;
+using Parley.Translate;
 using Parley.Core;
 
 namespace Parley.App.Pages;
@@ -44,6 +46,39 @@ public sealed partial class SettingsPage : Page
 
         UpdateProvider();
         _loading = false;
+        if (CredentialStore.Read(CredentialStore.OpenRouterKey) is { } key)
+        {
+            KeyBox.PlaceholderText = "сохранён — введите новый, чтобы заменить";
+            _ = CheckKeyAsync(key);
+        }
+    }
+
+    private static readonly HttpClient Http = new();
+
+    private async Task CheckKeyAsync(string key)
+    {
+        KeyStatus.Text = "Проверяю ключ…";
+        try
+        {
+            var info = await new OpenRouterClient(Http, () => key).CheckKeyAsync(key, CancellationToken.None);
+            if (info is null) { KeyStatus.Text = "Ключ не подходит — проверьте его на openrouter.ai/keys"; return; }
+            var balance = info.Limit is { } limit ? $", осталось ${limit - info.Usage:F2}" : "";
+            KeyStatus.Text = $"Ключ работает{(info.Label.Length > 0 ? $" ({info.Label})" : "")}{balance}. Хранится в диспетчере учётных данных Windows";
+        }
+        catch (Exception error) when (error is HttpRequestException or TranslationException or TaskCanceledException)
+        {
+            KeyStatus.Text = $"Не удалось проверить ключ: {error.Message}";
+        }
+    }
+
+    private async void OnSaveKey(object sender, RoutedEventArgs e)
+    {
+        var key = KeyBox.Password.Trim();
+        if (key.Length == 0) return;
+        CredentialStore.Write(CredentialStore.OpenRouterKey, key);
+        KeyBox.Password = "";
+        KeyBox.PlaceholderText = "сохранён — введите новый, чтобы заменить";
+        await CheckKeyAsync(key);
     }
 
     private static void Fill<T>(ComboBox box, T current, params (T Value, string Title)[] items)
@@ -58,6 +93,7 @@ public sealed partial class SettingsPage : Page
     {
         var s = App.Settings;
         var cloud = s.Translation == TranslationProvider.OpenRouter;
+        KeyCard.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
         ProviderHint.Text = cloud
             ? "Распознанный текст фраз уходит в OpenRouter; звук остаётся на компьютере"
             : "Всё на компьютере. Нужна запущенная Ollama и желательно видеокарта";
@@ -81,6 +117,7 @@ public sealed partial class SettingsPage : Page
         s.RememberVoices = RememberSwitch.IsOn;
         if (s.Translation != providerBefore) UpdateProvider();
         App.SaveSettings();
+        App.Session.ApplyCaptureExclusion();
     }
 
     private void OnModelLostFocus(object sender, RoutedEventArgs e)

@@ -7,7 +7,7 @@ namespace Parley.App;
 public partial class App : Application
 {
     public static AppSettings Settings { get; private set; } = new();
-    public static CallSession Session { get; } = new();
+    public static CallSession Session { get; private set; } = null!;
 
     private TrayIcon? _tray;
     private GlobalHotkey? _hotkey;
@@ -24,6 +24,7 @@ public partial class App : Application
         Log.Trim();
         Log.Write($"start {typeof(App).Assembly.GetName().Version}, Windows {Environment.OSVersion.Version}");
         Settings = AppSettings.Load(AppPaths.Settings);
+        Session = new CallSession(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
 
         var tray = new TrayIcon(
             toggle: Session.Toggle,
@@ -65,7 +66,7 @@ public partial class App : Application
 
     private void Quit()
     {
-        Session.Stop();
+        Session.Shutdown();
         _hotkey?.Dispose();
         _tray?.Dispose();
         _window?.AllowClose();
