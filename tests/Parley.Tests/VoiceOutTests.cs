@@ -49,3 +49,19 @@ public class VoiceOutTests
         Assert.Equal("de_DE-thorsten-medium", VoiceCatalog.Pick(TranslationLanguage.German, VoiceGender.Female)!.Id);
     }
 }
+
+public class MyVoiceTests
+{
+    [Fact]
+    public void TrimCutsSilenceKeepsPaddingAndNormalizes()
+    {
+        var silence = new float[16000];
+        var speech = Enumerable.Range(0, 32000).Select(i => (float)(0.3 * Math.Sin(i * 0.05))).ToArray();
+        var trimmed = MyVoiceSample.Trim([.. silence, .. speech, .. silence]);
+        Assert.InRange(trimmed.Length, 32000, 32000 + 2 * 2400 + 640);
+        Assert.InRange(trimmed.Max(Math.Abs), 0.89f, 0.91f);
+    }
+
+    [Fact]
+    public void TrimOfSilenceIsEmpty() => Assert.Empty(MyVoiceSample.Trim(new float[16000]));
+}

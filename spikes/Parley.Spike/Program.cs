@@ -20,6 +20,7 @@ return args.FirstOrDefault() switch
     "cabletest" => await CableTest(args[1], args[2]),
     "embed" => Embed(args[1], args.Skip(2).ToArray()),
     "record" => await Record(args[1], double.Parse(args[2]), args[3]),
+    "clone" => Clone(args[1], args[2], args[3], args[4], args[5], string.Join(" ", args.Skip(6))),
     _ => Usage(),
 };
 
@@ -279,6 +280,56 @@ static async Task<int> Record(string name, double seconds, string output)
     capture.StopRecording();
     await Task.Delay(200);
     Console.WriteLine($"{device.FriendlyName}: {seconds} с, пик {peak:F3}");
+    return 0;
+}
+
+// Клонирование голоса: образец (wav + его текст) → новая фраза этим голосом. kind — pocket или zipvoice.
+static int Clone(string kind, string dir, string referenceWav, string referenceText, string output, string text)
+{
+    var config = new OfflineTtsConfig();
+    config.Model.NumThreads = 4;
+    config.Model.Provider = "cpu";
+    if (kind == "pocket")
+    {
+        config.Model.Pocket.LmFlow = Path.Combine(dir, "lm_flow.int8.onnx");
+        config.Model.Pocket.LmMain = Path.Combine(dir, "lm_main.int8.onnx");
+        config.Model.Pocket.Encoder = Path.Combine(dir, "encoder.onnx");
+        config.Model.Pocket.Decoder = Path.Combine(dir, "decoder.int8.onnx");
+        config.Model.Pocket.TextConditioner = Path.Combine(dir, "text_conditioner.onnx");
+        config.Model.Pocket.VocabJson = Path.Combine(dir, "vocab.json");
+        config.Model.Pocket.TokenScoresJson = Path.Combine(dir, "token_scores.json");
+    }
+    else
+    {
+        config.Model.ZipVoice.Tokens = Path.Combine(dir, "tokens.txt");
+        config.Model.ZipVoice.Encoder = Path.Combine(dir, "encoder.int8.onnx");
+        config.Model.ZipVoice.Decoder = Path.Combine(dir, "decoder.int8.onnx");
+        config.Model.ZipVoice.Vocoder = Path.Combine(Path.GetDirectoryName(dir)!, "vocos_24khz.onnx");
+        config.Model.ZipVoice.DataDir = Path.Combine(dir, "espeak-ng-data");
+        config.Model.ZipVoice.Lexicon = Path.Combine(dir, "lexicon.txt");
+    }
+    var load = Stopwatch.StartNew();
+    using var tts = new OfflineTts(config);
+    Console.WriteLine($"{kind}: загружена за {load.Elapsed.TotalSeconds:F2} с, {tts.SampleRate} Гц");
+    var reference = ReadMono16k(referenceWav);
+    if (File.Exists(referenceText)) referenceText = File.ReadAllText(referenceText).Trim();
+    if (File.Exists(text)) text = File.ReadAllText(text).Trim();
+    for (var run = 0; run < 2; run++)
+    {
+        var generation = new OfflineTtsGenerationConfig
+        {
+            ReferenceAudio = reference,
+            ReferenceSampleRate = 16000,
+            ReferenceText = referenceText,
+            NumSteps = kind == "pocket" ? 0 : 4,
+            Speed = 1.0f,
+        };
+        var sw = Stopwatch.StartNew();
+        var audio = tts.GenerateWithConfig(text, generation, null!);
+        var seconds = audio.NumSamples / (double)audio.SampleRate;
+        Console.WriteLine($"  прогон {run + 1}: {seconds:F1} с звука за {sw.Elapsed.TotalSeconds:F2} с (RTF {sw.Elapsed.TotalSeconds / seconds:F2})");
+        if (run == 1) audio.SaveToWaveFile(output);
+    }
     return 0;
 }
 

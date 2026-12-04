@@ -83,6 +83,8 @@ public sealed class AppSettings
     public bool VoiceEnabled { get; set; } = true;
     public TranslationLanguage VoiceLanguage { get; set; } = TranslationLanguage.English;
     public VoiceGender VoiceGender { get; set; } = VoiceGender.Male;
+    /// Говорить моим голосом (Pocket TTS по образцу; только английский — иначе обычный голос).
+    public bool MyVoice { get; set; }
     /// Микрофон для «говорю» и для микрофона в кабель; пусто — выбрать самому (не CABLE Output).
     public string MicrophoneId { get; set; } = "";
     public MicPassthrough MicPassthrough { get; set; } = MicPassthrough.DuringTranslation;

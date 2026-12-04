@@ -38,6 +38,9 @@ public sealed partial class SettingsPage : Page
         Fill(VoiceGenderBox, s.VoiceGender, (VoiceGender.Male, "Мужской"), (VoiceGender.Female, "Женский"));
         var mics = AudioDevices.Microphones();
         Fill(MicBox, s.MicrophoneId, [("", "Автоматически"), .. mics.Select(m => (m.Id, m.Name))]);
+        MyVoiceSwitch.IsOn = s.MyVoice;
+        MyVoiceScript.Text = $"«{MyVoiceSample.Script}»";
+        UpdateMyVoice();
         UpdateVoiceHint();
         HideSwitch.IsOn = s.HideFromScreenCapture;
         SaveCallsSwitch.IsOn = s.SaveCalls;
@@ -112,13 +115,14 @@ public sealed partial class SettingsPage : Page
         if (_loading) return;
         var s = App.Settings;
         var providerBefore = s.Translation;
+        var voiceBefore = (s.VoiceEnabled, s.VoiceLanguage, s.VoiceGender, s.MicrophoneId, s.MicPassthrough, s.TalkKey, s.MyVoice);
         s.TalkKey = Selected(TalkKeyBox, s.TalkKey);
         s.Translation = Selected(ProviderBox, s.Translation);
         s.SubtitleLanguage = Selected(SubtitleLanguageBox, s.SubtitleLanguage);
         s.VoiceLanguage = Selected(VoiceLanguageBox, s.VoiceLanguage);
         s.MicPassthrough = Selected(PassthroughBox, s.MicPassthrough);
-        var voiceBefore = (s.VoiceEnabled, s.VoiceLanguage, s.VoiceGender, s.MicrophoneId, s.MicPassthrough, s.TalkKey);
         s.VoiceEnabled = VoiceSwitch.IsOn;
+        s.MyVoice = MyVoiceSwitch.IsOn;
         s.VoiceGender = Selected(VoiceGenderBox, s.VoiceGender);
         s.MicrophoneId = Selected(MicBox, s.MicrophoneId);
         s.HideFromScreenCapture = HideSwitch.IsOn;
@@ -128,7 +132,8 @@ public sealed partial class SettingsPage : Page
         App.SaveSettings();
         App.Session.ApplyCaptureExclusion();
         UpdateVoiceHint();
-        if (voiceBefore != (s.VoiceEnabled, s.VoiceLanguage, s.VoiceGender, s.MicrophoneId, s.MicPassthrough, s.TalkKey))
+        UpdateMyVoice();
+        if (voiceBefore != (s.VoiceEnabled, s.VoiceLanguage, s.VoiceGender, s.MicrophoneId, s.MicPassthrough, s.TalkKey, s.MyVoice))
         {
             App.Session.VoiceSettingsChanged();
             App.Current.UpdateTalkKey();
@@ -144,6 +149,80 @@ public sealed partial class SettingsPage : Page
 
     private void OnOnboarding(object sender, RoutedEventArgs e) => App.Current.OpenOnboarding();
 
+    // ---- Мой голос ----
+    private readonly MyVoiceRecorder _recorder = new();
+    private readonly DispatcherTimer _recordTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    private void UpdateMyVoice()
+    {
+        MyVoicePanel.Visibility = MyVoiceSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        if (_recorder.IsRecording) return;
+        var sample = MyVoiceSample.Load();
+        MyVoiceRecord.Content = sample is null ? "● Записать" : "● Перезаписать";
+        MyVoiceDelete.Visibility = sample is null ? Visibility.Collapsed : Visibility.Visible;
+        if (MyVoiceStatus.Text.Length == 0 || MyVoiceStatus.Text.StartsWith("Образец", StringComparison.Ordinal))
+            MyVoiceStatus.Text = sample is null ? "Образец не записан — пока звучит обычный голос"
+                : $"Образец {sample.Seconds:F1} с: «{sample.Text}»";
+    }
+
+    private async void OnMyVoiceRecord(object sender, RoutedEventArgs e)
+    {
+        if (!_recorder.IsRecording)
+        {
+            try
+            {
+                _recorder.Start();
+            }
+            catch (Exception error)
+            {
+                MyVoiceStatus.Text = error.Message;
+                return;
+            }
+            MyVoiceRecord.Content = "■ Готово";
+            MyVoiceDelete.Visibility = Visibility.Collapsed;
+            _recordTimer.Tick -= OnRecordTick;
+            _recordTimer.Tick += OnRecordTick;
+            _recordTimer.Start();
+            return;
+        }
+        _recordTimer.Stop();
+        MyVoiceRecord.IsEnabled = false;
+        MyVoiceWorking.IsActive = true;
+        MyVoiceStatus.Text = "Распознаю образец…";
+        try
+        {
+            var sample = await _recorder.FinishAsync();
+            MyVoiceStatus.Text = $"Образец {sample.Seconds:F1} с: «{sample.Text}»";
+            App.Session.Voice.ForgetVoice();
+        }
+        catch (Exception error)
+        {
+            Log.Write($"my voice: {error.GetType().Name}: {error.Message}");
+            MyVoiceStatus.Text = error is InvalidOperationException ? error.Message : $"Не получилось: {error.Message}";
+        }
+        finally
+        {
+            MyVoiceRecord.IsEnabled = true;
+            MyVoiceWorking.IsActive = false;
+            UpdateMyVoice();
+        }
+    }
+
+    private void OnRecordTick(object? sender, object e)
+    {
+        var seconds = _recorder.Seconds;
+        MyVoiceStatus.Text = $"Запись… {seconds:F0} с — нажмите «Готово», когда прочитаете текст";
+        if (seconds >= MyVoiceSample.MaxSeconds + 2) OnMyVoiceRecord(this, new RoutedEventArgs());
+    }
+
+    private void OnMyVoiceDelete(object sender, RoutedEventArgs e)
+    {
+        MyVoiceSample.Delete();
+        MyVoiceStatus.Text = "";
+        App.Session.Voice.ForgetVoice();
+        UpdateMyVoice();
+    }
+
     private void UpdateVoiceHint()
     {
         var s = App.Settings;
@@ -153,6 +232,10 @@ public sealed partial class SettingsPage : Page
             : voice.Gender == s.VoiceGender
                 ? $"Piper, {voice.Title}. Скачивается при первом использовании (~67 МБ), работает на этом компьютере"
                 : $"Для этого языка есть только голос «{voice.Title}»";
+        if (s.MyVoice && MyVoiceSample.Load() is not null)
+            VoiceHint.Text = s.VoiceLanguage == TranslationLanguage.English
+                ? "Звучит ваш голос (по образцу ниже)"
+                : $"Ваш голос — только по-английски; для языка «{s.VoiceLanguage.Title()}» звучит обычный голос";
         PreviewButton.IsEnabled = voice is not null;
     }
 

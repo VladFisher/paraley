@@ -77,6 +77,24 @@ public static class ModelStore
         Log.Write($"models: voice {voiceId} ready");
     }
 
+    public static string CloneDir(string root) => Path.Combine(root, CloneSynthesizer.ModelName);
+
+    public static bool HasClone(string root) => File.Exists(Path.Combine(CloneDir(root), "lm_main.int8.onnx"));
+
+    /// Модель «Моего голоса» (Pocket TTS, архив 93 МБ).
+    public static async Task EnsureCloneAsync(string root, HttpClient http, Action<string> progress, CancellationToken cancel)
+    {
+        if (HasClone(root)) return;
+        Directory.CreateDirectory(root);
+        var archive = Path.Combine(root, CloneSynthesizer.ModelName + ".tar.bz2");
+        await DownloadAsync(http, TtsReleases + CloneSynthesizer.ModelName + ".tar.bz2", archive,
+            percent => progress($"Скачиваю модель вашего голоса… {percent}%"), cancel);
+        progress("Распаковываю модель вашего голоса…");
+        await ExtractAsync(archive, root, cancel);
+        if (!HasClone(root)) throw new InvalidOperationException("Модель вашего голоса не распаковалась");
+        Log.Write("models: my voice model ready");
+    }
+
     private static async Task ExtractAsync(string archive, string root, CancellationToken cancel)
     {
         var tar = Process.Start(new ProcessStartInfo("tar.exe", $"-xjf \"{archive}\" -C \"{root}\"")

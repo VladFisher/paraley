@@ -23,7 +23,8 @@ public sealed class VoiceOut : IDisposable
 
     private MicrophoneCapture? _mic;
     private CableOutput? _cable;
-    private PiperSynthesizer? _voice;
+    private ISynthesizer? _voice;
+    private string? _voiceKey;
     private readonly SemaphoreSlim _voiceGate = new(1, 1);
 
     private readonly Lock _recordGate = new();
@@ -104,10 +105,14 @@ public sealed class VoiceOut : IDisposable
     {
         get
         {
-            if (VoiceCatalog.Pick(App.Settings.VoiceLanguage, App.Settings.VoiceGender) is null)
-                return $"{App.Settings.VoiceLanguage.Title()} язык голосом пока не озвучить — выберите другой язык озвучки";
+            var s = App.Settings;
+            if (VoiceCatalog.Pick(s.VoiceLanguage, s.VoiceGender) is null)
+                return $"{s.VoiceLanguage.Title()} язык голосом пока не озвучить — выберите другой язык озвучки";
             if (_mic is null) return "Нет микрофона — озвучка вашей речи не работает";
             if (!HasCable) return "Нет VB-CABLE: перевод вашей речи звучит в динамиках, собеседник его не услышит";
+            if (s.MyVoice && MyVoiceSample.Load() is null) return "Образец вашего голоса не записан — звучит обычный голос";
+            if (s.MyVoice && s.VoiceLanguage != TranslationLanguage.English)
+                return $"Ваш голос говорит только по-английски — для языка «{s.VoiceLanguage.Title()}» звучит обычный голос";
             return null;
         }
     }
@@ -214,12 +219,11 @@ public sealed class VoiceOut : IDisposable
         });
         var (line, context) = await added.Task;
 
-        var model = VoiceCatalog.Pick(language, App.Settings.VoiceGender);
         var translator = _translator();
-        if (model is null || translator is null || _cable is null) return;
+        if (VoiceCatalog.Pick(language, App.Settings.VoiceGender) is null || translator is null || _cable is null) return;
 
         // Голос готовится, пока модель переводит.
-        var voiceReady = EnsureVoiceAsync(model, cancel);
+        var voiceReady = EnsureVoiceAsync(language, App.Settings.VoiceGender, cancel);
 
         // Куски перевода озвучиваются по мере готовности; прошлая реплика договаривается первой.
         var chunks = System.Threading.Channels.Channel.CreateUnbounded<string>();
@@ -269,18 +273,31 @@ public sealed class VoiceOut : IDisposable
         await speaking;
     }
 
-    private async Task<PiperSynthesizer> EnsureVoiceAsync(VoiceModel model, CancellationToken cancel)
+    /// Голос озвучки: «Мой голос» (по-английски, если есть образец) или голос Piper нужного пола для языка.
+    private async Task<ISynthesizer> EnsureVoiceAsync(TranslationLanguage language, VoiceGender gender, CancellationToken cancel)
     {
         await _voiceGate.WaitAsync(cancel);
         try
         {
-            if (_voice?.VoiceId == model.Id) return _voice;
-            await ModelStore.EnsureVoiceAsync(AppPaths.Models, model.Id, _http, status => _ui(() => _model.Status = status), cancel);
-            var old = _voice;
-            _voice = await Task.Run(() => new PiperSynthesizer(ModelStore.VoiceDir(AppPaths.Models, model.Id), model.Id), cancel);
-            old?.Dispose();
-            _ui(() => { if (_model.Status.StartsWith("Скачиваю голос", StringComparison.Ordinal) || _model.Status.StartsWith("Распаковываю голос", StringComparison.Ordinal)) _model.Status = "Слушаю звонок…"; });
-            return _voice;
+            void Status(string status) => _ui(() => _model.Status = status);
+            var sample = App.Settings.MyVoice && language == TranslationLanguage.English ? MyVoiceSample.Load() : null;
+            if (sample is not null)
+            {
+                var key = $"my-voice:{sample.Samples.Length}:{sample.Text.GetHashCode()}";
+                if (_voiceKey == key && _voice is not null) return _voice;
+                await ModelStore.EnsureCloneAsync(AppPaths.Models, _http, Status, cancel);
+                var clone = await Task.Run(() => new CloneSynthesizer(ModelStore.CloneDir(AppPaths.Models), sample.Samples, sample.Text), cancel);
+                // Первая фраза после загрузки дольше — прогреваем.
+                await clone.SpeakAsync("Hello.", "", cancel);
+                Replace(clone, key);
+                return clone;
+            }
+            var model = VoiceCatalog.Pick(language, gender) ?? throw new InvalidOperationException("Этот язык голосом пока не озвучить");
+            if (_voiceKey == model.Id && _voice is not null) return _voice;
+            await ModelStore.EnsureVoiceAsync(AppPaths.Models, model.Id, _http, Status, cancel);
+            var piper = await Task.Run(() => new PiperSynthesizer(ModelStore.VoiceDir(AppPaths.Models, model.Id), model.Id), cancel);
+            Replace(piper, model.Id);
+            return piper;
         }
         finally
         {
@@ -288,13 +305,32 @@ public sealed class VoiceOut : IDisposable
         }
     }
 
+    private void Replace(ISynthesizer voice, string key)
+    {
+        (_voice as IDisposable)?.Dispose();
+        _voice = voice;
+        _voiceKey = key;
+        _ui(() =>
+        {
+            if (_model.Status.StartsWith("Скачиваю", StringComparison.Ordinal) || _model.Status.StartsWith("Распаковываю", StringComparison.Ordinal))
+                _model.Status = "Слушаю звонок…";
+        });
+    }
+
+    /// Образец перезаписали или удалили — голос пересоздать при следующей реплике.
+    public void ForgetVoice()
+    {
+        _voiceKey = null;
+        Prepare();
+    }
+
     /// Заранее подготовить голос — первая реплика не ждёт загрузки.
     public void Prepare()
     {
-        if (VoiceCatalog.Pick(App.Settings.VoiceLanguage, App.Settings.VoiceGender) is { } model)
+        if (VoiceCatalog.Pick(App.Settings.VoiceLanguage, App.Settings.VoiceGender) is not null)
             _ = Task.Run(async () =>
             {
-                try { await EnsureVoiceAsync(model, CancellationToken.None); }
+                try { await EnsureVoiceAsync(App.Settings.VoiceLanguage, App.Settings.VoiceGender, CancellationToken.None); }
                 catch (Exception error) { Log.Write($"voice: prepare failed {error.GetType().Name}: {error.Message}"); }
             });
     }
@@ -302,8 +338,7 @@ public sealed class VoiceOut : IDisposable
     /// «Прослушать» в настройках: короткая фраза в динамики (не в кабель).
     public async Task PreviewAsync(TranslationLanguage language, VoiceGender gender)
     {
-        var model = VoiceCatalog.Pick(language, gender) ?? throw new InvalidOperationException("Этот язык голосом пока не озвучить");
-        var voice = await EnsureVoiceAsync(model, CancellationToken.None);
+        var voice = await EnsureVoiceAsync(language, gender, CancellationToken.None);
         var sample = language switch
         {
             TranslationLanguage.Russian => "Привет! Так будет звучать перевод вашей речи.",
@@ -332,6 +367,6 @@ public sealed class VoiceOut : IDisposable
     public void Dispose()
     {
         Close();
-        _voice?.Dispose();
+        (_voice as IDisposable)?.Dispose();
     }
 }

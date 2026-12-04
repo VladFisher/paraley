@@ -116,6 +116,25 @@ public sealed class CallSession
         _embedder?.Dispose();
     }
 
+    private readonly SemaphoreSlim _recognizerGate = new(1, 1);
+
+    /// Распознавание вне звонка (образец «Моего голоса»): скачать модели и загрузить Parakeet, если ещё нет.
+    public async Task<ParakeetRecognizer> RecognizerAsync()
+    {
+        await _recognizerGate.WaitAsync();
+        try
+        {
+            if (_recognizer is not null) return _recognizer;
+            await ModelStore.EnsureAsync(AppPaths.Models, _http, _ => { }, CancellationToken.None);
+            _recognizer ??= await Task.Run(() => new ParakeetRecognizer(ModelStore.ParakeetDir(AppPaths.Models)));
+            return _recognizer;
+        }
+        finally
+        {
+            _recognizerGate.Release();
+        }
+    }
+
     /// Звонок закончился: расшифровка — во вкладку «Звонки» (если сохранение не выключено).
     private void SaveCall()
     {

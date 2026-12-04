@@ -147,6 +147,31 @@
         </Grid>
       </Border>
       <Border Style="{StaticResource SettingCard}">
+        <StackPanel Spacing="10">
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Мой голос" />
+              <TextBlock Style="{StaticResource SettingHint}"
+                         Text="Перевод звучит вашим голосом — по образцу, на этом компьютере (Pocket TTS, ~93 МБ). Только по-английски; для других языков звучит обычный голос" />
+            </StackPanel>
+            <ToggleSwitch x:Name="MyVoiceSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Toggled="OnChanged" />
+          </Grid>
+          <StackPanel x:Name="MyVoicePanel" Spacing="8">
+            <TextBlock Style="{StaticResource SettingHint}" Text="Нажмите «Записать» и прочитайте вслух по-английски, спокойно и в своём обычном темпе:" />
+            <TextBlock x:Name="MyVoiceScript" TextWrapping="Wrap" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="MyVoiceRecord" Click="OnMyVoiceRecord" />
+              <Button x:Name="MyVoiceDelete" Content="Удалить образец" Click="OnMyVoiceDelete" />
+              <ProgressRing x:Name="MyVoiceWorking" Width="18" Height="18" IsActive="False" />
+            </StackPanel>
+            <TextBlock x:Name="MyVoiceStatus" Style="{StaticResource SettingHint}" />
+            <TextBlock Style="{StaticResource SettingHint}"
+                       Text="Образец никуда не отправляется. Записывайте только свой голос: модель повторит и шум, и эхо комнаты — лучше в тишине и в наушниках с микрофоном поближе." />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource SettingCard}">
         <Grid ColumnSpacing="12">
           <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <StackPanel VerticalAlignment="Center">
