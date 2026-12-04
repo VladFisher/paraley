@@ -23,6 +23,7 @@ public sealed partial class CallWindow : Window
     {
         _id = id;
         InitializeComponent();
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "parley.ico"));
         SystemBackdrop = MicaController.IsSupported() ? new MicaBackdrop() : new DesktopAcrylicBackdrop();
         Platform.WindowSizing.ResizeLogical(this, 860, 720);
         // Заголовок окна — в тон теме приложения (иначе светлый над тёмным содержимым).

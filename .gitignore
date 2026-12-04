@@ -8,3 +8,5 @@ artifacts/
 releases/
 *.binlog
 .DS_Store
+build/publish/
+build/releases/

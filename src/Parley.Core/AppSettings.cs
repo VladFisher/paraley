@@ -89,6 +89,8 @@ public sealed class AppSettings
 
     public bool HideFromScreenCapture { get; set; } = true;
     public WindowBounds? SubtitlesBounds { get; set; }
+    /// Мастер первого запуска пройден.
+    public bool OnboardingDone { get; set; }
     public bool SaveCalls { get; set; } = true;
     public bool RememberVoices { get; set; } = true;
 

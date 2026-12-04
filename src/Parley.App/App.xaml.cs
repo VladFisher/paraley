@@ -53,12 +53,8 @@ public partial class App : Application
             Session.Ui(() => HandleArguments((e.Data as Microsoft.UI.Xaml.LaunchActivatedEventArgs)?.Arguments
                 ?? (e.Data as Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs)?.Arguments ?? ""));
 
-        // Первый запуск — сразу показываем настройки (дальше будет мастер первого запуска, этап 5).
-        if (!File.Exists(AppPaths.Settings))
-        {
-            Settings.Save(AppPaths.Settings);
-            ShowWindow(MainWindow.Section.Settings);
-        }
+        // Первый запуск — мастер настройки.
+        if (!Settings.OnboardingDone) OpenOnboarding();
     }
 
     /// Повторный запуск Parley: без аргументов — окно, «--calls» — «Звонки», «--toggle» — вкл/выкл перевод.
@@ -80,6 +76,17 @@ public partial class App : Application
     }
 
     private readonly Dictionary<Guid, Parley.App.Calls.CallWindow> _callWindows = [];
+    private Parley.App.Onboarding.OnboardingWindow? _onboarding;
+
+    public void OpenOnboarding()
+    {
+        if (_onboarding is null)
+        {
+            _onboarding = new Parley.App.Onboarding.OnboardingWindow();
+            _onboarding.Closed += (_, _) => _onboarding = null;
+        }
+        _onboarding.Activate();
+    }
 
     /// Окно звонка: одно на звонок, повторное открытие — на передний план.
     public void OpenCall(Guid id)
@@ -122,6 +129,7 @@ public partial class App : Application
         _talkKey?.Dispose();
         _tray?.Dispose();
         foreach (var call in _callWindows.Values.ToList()) call.Close();
+        _onboarding?.Close();
         _window?.AllowClose();
         _window?.Close();
         Log.Write("exit");

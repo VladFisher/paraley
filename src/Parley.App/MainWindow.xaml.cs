@@ -16,6 +16,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "parley.ico"));
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
         // Windows 11 — Mica; Windows 10 — Acrylic.

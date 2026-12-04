@@ -7,6 +7,7 @@
     <RootNamespace>Parley.App</RootNamespace>
     <AssemblyName>Parley</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\parley.ico</ApplicationIcon>
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
@@ -22,6 +23,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <PackageReference Include="H.NotifyIcon.WinUI" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Parley.Core\Parley.Core.csproj" />
@@ -31,5 +33,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\prompts.json" Link="prompts.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\parley.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

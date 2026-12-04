@@ -48,6 +48,7 @@ public sealed partial class SettingsPage : Page
         CableStatus.Text = cable ? "✓ CABLE Input найден" : "Не найден";
         CableLink.Visibility = cable ? Visibility.Collapsed : Visibility.Visible;
 
+        AutostartSwitch.IsOn = Autostart.IsEnabled;
         ProxyBox.Text = s.TranslationProxy;
         BaseUrlBox.Text = s.OpenRouterBaseUrl;
         UpdateProvider();
@@ -133,6 +134,15 @@ public sealed partial class SettingsPage : Page
             App.Current.UpdateTalkKey();
         }
     }
+
+    private void OnAutostart(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        try { Autostart.Set(AutostartSwitch.IsOn); }
+        catch (Exception error) { Log.Write($"autostart: {error.Message}"); }
+    }
+
+    private void OnOnboarding(object sender, RoutedEventArgs e) => App.Current.OpenOnboarding();
 
     private void UpdateVoiceHint()
     {

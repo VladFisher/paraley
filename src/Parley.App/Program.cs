@@ -11,6 +11,8 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Velopack: установка, удаление и обновление вызывают Parley.exe с особыми аргументами — обработать первым делом.
+        Velopack.VelopackApp.Build().Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var instance = AppInstance.FindOrRegisterForKey("Parley");
         if (!instance.IsCurrent)
