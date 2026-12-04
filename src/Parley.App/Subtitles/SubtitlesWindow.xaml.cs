@@ -21,6 +21,8 @@ public sealed partial class SubtitlesWindow : Window
         Model = model;
         _stop = stop;
         InitializeComponent();
+        // x:Bind в Window включается при Activate(), а окно показывается без активации (не забирает фокус).
+        Bindings.Update();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragArea);
